@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows;
+
+[assembly: AssemblyTitle("NetGrid")]
+[assembly: AssemblyDescription("Diagnóstico de rede portátil")]
+[assembly: AssemblyCompany("Fernando J. Cordeiro")]
+[assembly: AssemblyCopyright("© 2026 Fernando J. Cordeiro. Licença PolyForm Noncommercial 1.0.0")]
+[assembly: AssemblyProduct("NetGrid")]
+[assembly: AssemblyVersion(NetGrid.App.Version)]
+[assembly: AssemblyFileVersion(NetGrid.App.Version)]
+[assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
+
+namespace NetGrid
+{
+    public static class App
+    {
+        public const string Version = "1.0.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
+        static JavaScriptSerializer Js { get { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; } }
+        public static void SaveJson(object o, string path) { File.WriteAllText(path, Js.Serialize(o)); }
+        public static Report LoadReport(string path) { return Js.Deserialize<Report>(File.ReadAllText(path)); }
+
+        /*  NetGrid.exe                          abre a interface
+            --scan saida.json                    diagnóstico completo sem interface
+            --analyze captura saida.json ip      analisa uma captura existente
+            --list-tools saida.txt               lista o que a manutenção encontraria, sem alterar nada
+            --shots pasta [relatorio.json]       salva imagens das telas
+            --auto pasta                         roda o diagnóstico na interface e salva tudo   */
+        [STAThread]
+        public static int Main(string[] a)
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; ServicePointManager.DefaultConnectionLimit = 64; ServicePointManager.Expect100Continue = false;
+            Thread.CurrentThread.CurrentCulture = Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = new System.Globalization.CultureInfo("pt-BR");
+            try
+            {
+                if (a.Length >= 2 && a[0] == "--scan")
+                {
+                    string dst = Path.GetFullPath(a[1]); var log = new List<string>(); var e = new ScanEngine(); e.OnStage = (i, s, m) => { if (s != StageState.Running) lock (log) log.Add(ScanEngine.Stages[i] + " [" + s + "] " + m); };
+                    var r = e.Run(null, null, CancellationToken.None); SaveJson(r, dst); ReportHtml.Save(r, Path.ChangeExtension(dst, ".html")); File.WriteAllLines(Path.ChangeExtension(dst, ".log"), log); return 0;
+                }
+                if (a.Length >= 4 && a[0] == "--analyze")
+                {
+                    string src = Path.GetFullPath(a[1]), dst = Path.GetFullPath(a[2]), tmp = Path.Combine(Util.Session, "n.pcap"); var c = new CaptureStats(); var n = PcapNormalizer.Run(src, tmp); c.Converted = n.Converted; c.Duplicates = n.Duplicates; c.Undecoded = n.Undecoded;
+                    Tshark.Analyze(tmp, c, new HashSet<string>(a[3].Split(',')), new Dictionary<int, string>(), new List<Tuple<double, double>>(), new Dictionary<string, string>(), CancellationToken.None); SaveJson(c, dst); return 0;
+                }
+                if (a.Length >= 2 && a[0] == "--list-tools")
+                {
+                    var o = new List<string>(); foreach (var t in Maintenance.Tools()) { o.Add("== " + t.Name + (t.Status != null ? " | " + t.Status() : "")); if (t.List == null) continue; try { foreach (var i in t.List(x => { }, CancellationToken.None)) o.Add("  " + (i.Checked ? "[x] " : "[ ] ") + i.Name + " {" + i.Key + "} " + i.Detail); } catch (Exception e) { o.Add("  erro: " + e.Message); } }
+                    File.WriteAllLines(Path.GetFullPath(a[1]), o); return 0;
+                }
+                if (a.Length == 0 || a[0] == "--atualizado") ThreadPool.QueueUserWorkItem(_ => Updater.RemoveOld());
+                return Ui.Start(a);
+            }
+            catch (Exception e)
+            {
+                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "NetGrid-erro.txt"), e.ToString()); } catch { }
+                if (a.Length == 0 || a[0] == "--atualizado") MessageBox.Show("O NetGrid encontrou um erro e precisa fechar.\n\n" + e.Message, "NetGrid"); return 1;
+            }
+            finally { Util.CleanupSession(); }
+        }
+    }
+}

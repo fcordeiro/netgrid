@@ -1,0 +1,31 @@
+{
+  "servicos": [
+    { "nome": "PlayStation Network", "status": "https://status.playstation.com", "portas": "TCP 80, 443, 3478-3480 · UDP 3478-3479, 49152-65535",
+      "hosts": ["auth.api.sonyentertainmentnetwork.com:443:Login", "asm.np.community.playstation.net:443:Comunidade", "store.playstation.com:443:Loja", "gs2.ww.prod.dl.playstation.net:443:Downloads"] },
+    { "nome": "Xbox / Microsoft", "status": "https://support.xbox.com/xbox-live-status", "portas": "TCP 53, 80, 3074 · UDP 53, 88, 500, 3074, 3544, 4500",
+      "hosts": ["user.auth.xboxlive.com:443:Login", "xsts.auth.xboxlive.com:443:Autorização", "title.mgt.xboxlive.com:443:Serviço dos jogos", "assets1.xboxlive.com:443:Downloads"] },
+    { "nome": "EA Games", "status": "https://help.ea.com", "portas": "TCP 80, 443, 3216, 9960-9969, 10000-20000 · UDP 3659, 14000-14016, 22990-24000",
+      "hosts": ["accounts.ea.com:443:Login", "gateway.ea.com:443:Serviços", "signin.ea.com:443:Conta"] },
+    { "nome": "Rockstar / GTA Online", "status": "https://support.rockstargames.com/servicestatus", "portas": "TCP 80, 443 · UDP 6672, 61455-61458",
+      "hosts": ["prod.ros.rockstargames.com:443:Serviços online", "signin.rockstargames.com:443:Login", "socialclub.rockstargames.com:443:Social Club"] },
+    { "nome": "Steam", "status": "https://steamstat.us", "portas": "TCP 27015-27050 · UDP 27000-27100, 3478, 4379-4380",
+      "hosts": ["api.steampowered.com:443:Serviços", "cmp1-gru1.steamserver.net:27018:Servidor em São Paulo", "store.steampowered.com:443:Loja", "cdn.cloudflare.steamstatic.com:443:Conteúdo"] },
+    { "nome": "Epic Games / Fortnite", "status": "https://status.epicgames.com", "portas": "TCP 80, 443, 5222 · UDP 5795-5847, 9000-9100",
+      "hosts": ["account-public-service-prod.ol.epicgames.com:443:Login"] },
+    { "nome": "Riot (LoL / Valorant)", "status": "https://status.riotgames.com", "portas": "TCP 2099, 5222-5223, 8393-8400 · UDP 5000-5500, 7000-8000",
+      "hosts": ["auth.riotgames.com:443:Login", "br.chat.si.riotgames.com:5223:Chat Brasil", "clientconfig.rpg.riotgames.com:443:Configuração"] },
+    { "nome": "Battle.net / Call of Duty", "status": "https://support.blizzard.com", "portas": "TCP 1119, 3724, 6113 · UDP 3074, 3478-3479, 5060, 12000-64000",
+      "hosts": ["us.actual.battle.net:1119:Servidor Battle.net", "us.version.battle.net:1119:Atualizações", "profile.callofduty.com:443:Conta Call of Duty"] },
+    { "nome": "Ubisoft Connect", "status": "https://www.ubisoft.com/help", "portas": "TCP 80, 443, 14000, 14008 · UDP 3074, 6015",
+      "hosts": ["public-ubiservices.ubi.com:443:Serviços", "ubisoftconnect.com:443:Conta"] },
+    { "nome": "Nintendo Switch Online", "status": "https://www.nintendo.co.jp/netinfo/en_US/index.html", "portas": "TCP 443, 6667, 12400, 28910, 29900-29920 · UDP 1-65535",
+      "hosts": ["accounts.nintendo.com:443:Login", "ctest.cdn.nintendo.net:80:Teste de conexão"] },
+    { "nome": "Roblox", "status": "https://status.roblox.com", "portas": "TCP 443 · UDP 49152-65535",
+      "hosts": ["www.roblox.com:443:Site", "gamejoin.roblox.com:443:Entrada em partidas", "apis.roblox.com:443:Serviços"] },
+    { "nome": "Minecraft", "status": "https://support.xbox.com/minecraft-services-status", "portas": "TCP 25565 · UDP 19132-19133",
+      "hosts": ["sessionserver.mojang.com:443:Sessão", "api.minecraftservices.com:443:Serviços", "mc.hypixel.net:25565:Servidor público"] },
+    { "nome": "Discord", "status": "https://discordstatus.com", "portas": "TCP 443 · UDP 50000-65535",
+      "hosts": ["discord.com:443:Aplicativo", "gateway.discord.gg:443:Mensagens e voz"] }
+  ],
+  "regioes": ["ec2.sa-east-1.amazonaws.com:443:São Paulo", "ec2.us-east-1.amazonaws.com:443:EUA (Leste)", "ec2.eu-west-1.amazonaws.com:443:Europa"]
+}

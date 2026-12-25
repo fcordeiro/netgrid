@@ -1,0 +1,32 @@
+﻿NETGRID 1.0 - diagnóstico de rede portátil
+
+COMO USAR
+1. Extraia a pasta inteira (pendrive ou Área de Trabalho). Não rode de dentro do zip.
+2. Abra NetGrid.exe e clique em "Reabrir como administrador".
+   Sem administrador, a análise de pacotes não roda; o restante funciona.
+3. Clique em "Iniciar diagnóstico". Leva cerca de um minuto.
+4. O relatório para o cliente é salvo em "Relatorios", ao lado do programa.
+
+REQUISITOS
+Windows 11 ou Windows 10 versão 2004 ou mais nova, 64 bits. Nada é instalado.
+A captura usa o pktmon, que já vem no Windows. O Wireshark analisa o arquivo.
+
+BOM SABER
+- O teste de velocidade consome dados (até uns 800 MB em conexões rápidas).
+- A captura contém tráfego do cliente. Ela fica numa pasta temporária e é
+  apagada ao fechar o programa, a menos que você a salve.
+- A lista de jogos fica em jogos.json e pode ser editada no Bloco de Notas.
+- O SmartScreen pode avisar na primeira execução, porque o programa não tem
+  assinatura digital: "Mais informações" > "Executar assim mesmo".
+
+- Uma vez por semana, ao abrir, o programa consulta o GitHub para saber se há
+  versão nova. Só instala se você clicar. Busca manual: menu "Sobre".
+
+LICENÇAS
+NetGrid: (c) 2026 Fernando J. Cordeiro. PolyForm Noncommercial 1.0.0: uso,
+cópia e modificação livres para fins não comerciais (veja LICENSE.md).
+https://fernandojcordeiro.com.br/software/netgrid
+
+A pasta "wireshark" contém o Wireshark 5.0.1 sem modificações, sob GPL v2 ou
+posterior (veja wireshark\COPYING.txt). Código-fonte:
+https://www.wireshark.org/download/src/all-versions/wireshark-5.0.1.tar.xz
