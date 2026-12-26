@@ -42,7 +42,7 @@ namespace NetGrid
                     var l = r.Link; var g = l.Gateway == null ? null : Task.Run(() => NetTests.PingMany(l.Gateway, "Roteador", 60, 100, ct));
                     var a = Task.Run(() => NetTests.PingMany("1.1.1.1", "Cloudflare", 60, 100, ct, null, OnPing)); var b = Task.Run(() => NetTests.PingMany("8.8.8.8", "Google", 60, 100, ct));
                     r.Gateway = g == null ? null : g.Result; r.Internet.Add(a.Result); r.Internet.Add(b.Result);
-                    OnStage(2, StageState.Running, "Traçando a rota"); r.Route = NetTests.Trace("1.1.1.1", ct); r.Mtu = NetTests.Mtu("1.1.1.1"); string er; r.Ipv6Ok = l.Ipv6.Count > 0 && NetTests.TcpMs(IPAddress.Parse("2606:4700:4700::1111"), 443, 2000, out er) >= 0;
+                    if (cap != null) NetTests.DhcpProbe(l); OnStage(2, StageState.Running, "Traçando a rota"); r.Route = NetTests.Trace("1.1.1.1", ct); r.Mtu = NetTests.Mtu("1.1.1.1"); string er; r.Ipv6Ok = l.Ipv6.Count > 0 && NetTests.TcpMs(IPAddress.Parse("2606:4700:4700::1111"), 443, 2000, out er) >= 0;
                     var ok = r.Internet.Where(p => p.Answered).ToList(); return ok.Count == 0 ? "A internet não respondeu aos pings" : Util.Ms(ok.Min(p => p.Avg)) + " · perda " + ok.Min(p => p.LossPct).ToString("0.0") + "%";
                 });
                 stage(3, "Consultando servidores DNS", () =>
@@ -67,7 +67,7 @@ namespace NetGrid
                 {
                     var c = r.Capture; string pcap = cap.Finish(c); if (pcap == null) { c.Reason = cap.Error; throw new Exception(cap.Error); }
                     r.PcapPath = pcap; OnStage(7, StageState.Running, "Analisando com o Wireshark");
-                    try { Tshark.Analyze(pcap, c, Tshark.LocalIps(), cap.Procs, load, Tshark.DnsCache(), ct); } catch (Exception e) when (!(e is OperationCanceledException)) { c.Reason = e.Message; throw; }
+                    try { Tshark.Analyze(pcap, c, new Tshark.Context { Local = Tshark.LocalIps(), Macs = Tshark.LocalMacs(), Who = cap.Who, Load = load, Names = Tshark.DnsCache(), Dns = r.Link.Dns, Gateway = r.Link.Gateway, Probes = new HashSet<string>(r.Services.SelectMany(s => s.Endpoints).Concat(r.Regions).Select(e => e.Ip).Concat(new[] { "1.1.1.1", "8.8.8.8", "2606:4700:4700::1111", r.Link.Gateway }).Where(i => i != null)) }, ct); } catch (Exception e) when (!(e is OperationCanceledException)) { c.Reason = e.Message; throw; }
                     return c.Tcp.ToString("N0") + " pacotes TCP · " + c.RetransPct.ToString("0.00") + "% reenviados";
                 });
                 return End(r, sw);

@@ -1,4 +1,4 @@
-﻿NETGRID 1.2 - diagnóstico de rede portátil
+﻿NETGRID 1.3 - diagnóstico de rede portátil
 
 COMO USAR
 1. Extraia a pasta inteira (pendrive ou Área de Trabalho). Não rode de dentro do zip.
@@ -38,6 +38,15 @@ BOM SABER
   e tudo o que inicia sozinho. O que for desligado ali pode ser religado.
 - "Aparelhos na rede", em Ferramentas, lista o que está ligado ao roteador.
   Use só em redes suas ou com autorização do dono.
+- "Gravador de falhas", em Ferramentas, vigia a internet que cai e volta e diz
+  a hora e o trecho de cada queda. Deixe o NetGrid aberto durante a vigia. A
+  gravação mostra os sites acessados perto das falhas, nunca o conteúdo, e é
+  apagada ao fechar, menos o que você salvar.
+- "Análise de tráfego", em Ferramentas, mostra com quem um programa fala, a
+  qualidade de uma chamada e o que trafega sem criptografia. Também analisa
+  capturas de outro PC. Senhas são detectadas, nunca mostradas nem guardadas.
+  O Raio X envia só os endereços dos servidores à base pública da Team Cymru,
+  para saber de que empresa são.
 - "Definir DNS", em Ferramentas, compara servidores e troca o do Windows. O
   padrão é 8.8.8.8 e pode ser o do seu provedor. Dá para desfazer.
 - Perdeu arquivos? Pare de usar o disco e recupere para OUTRO disco.

@@ -91,6 +91,21 @@ namespace NetGrid
             }
         }
 
+        /// <summary>
+        /// Pergunta quem distribui endereços na rede. É só a primeira etapa do DHCP: ninguém recebe endereço e nada muda no computador.
+        /// As respostas vão em difusão para a porta 68 e são lidas da captura, sem disputar a porta com o Windows.
+        /// </summary>
+        public static void DhcpProbe(LinkInfo l)
+        {
+            try
+            {
+                var mac = (l.Mac ?? "").Split('-').Where(x => x != "").Select(x => Convert.ToByte(x, 16)).ToArray(); if (mac.Length != 6 || l.Ip == null || l.Vpn) return;
+                var q = new byte[300]; q[0] = 1; q[1] = 1; q[2] = 6; Rand(4).CopyTo(q, 4); q[10] = 0x80; mac.CopyTo(q, 28); new byte[] { 0x63, 0x82, 0x53, 0x63, 53, 1, 1, 55, 3, 1, 3, 6, 255 }.CopyTo(q, 236);
+                using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)) { s.EnableBroadcast = true; s.Bind(new IPEndPoint(IPAddress.Parse(l.Ip), 0)); for (int i = 0; i < 2; i++) s.SendTo(q, new IPEndPoint(IPAddress.Broadcast, 67)); }
+            }
+            catch { }
+        }
+
         // ---------- DNS ----------
         static readonly string[] Names = { "www.google.com", "www.youtube.com", "www.netflix.com", "store.playstation.com", "www.xbox.com", "store.steampowered.com", "www.whatsapp.com", "www.globo.com", "www.mercadolivre.com.br", "www.microsoft.com", "www.instagram.com", "discord.com" };
 

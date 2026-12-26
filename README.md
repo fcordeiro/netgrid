@@ -52,7 +52,7 @@ A linha no topo mostra o caminho dos dados, do computador até os jogos. O ponto
 | **O que isso causa** | O que a pessoa sente no dia a dia? |
 | **O que fazer** | Qual é o próximo passo? |
 
-O botão **Avançado** mostra as medições, o grau de confiança de cada conclusão e abre a captura no Wireshark já filtrada.
+O botão **Avançado** mostra as medições, o grau de confiança de cada conclusão e abre a captura no Wireshark já filtrada, com menus, colunas, cores e botões de filtro em português.
 
 ## O que ele testa
 
@@ -72,6 +72,16 @@ O botão **Avançado** mostra as medições, o grau de confiança de cada conclu
 | `tcp.analysis.window_full` | Um dos lados não está dando conta de receber. |
 | `tcp.analysis.duplicate_ack` | Pacotes perdidos ou fora de ordem. |
 | `dns.time > 0.5` | A tradução de nomes de sites demorou mais de meio segundo. |
+| `dns.flags.rcode > 0` | O DNS respondeu com erro. |
+| `tcp.flags.syn == 1 && tcp.analysis.retransmission` | Um programa insistiu para se conectar e demorou a ter resposta, ou não teve. |
+| `tcp.flags.reset == 1` | Conexão recusada ou encerrada à força. |
+
+A mesma captura também mostra:
+
+- **Servidor lento:** quando a demora está em um site ou serviço, e não na sua internet.
+- **Programa sem conexão:** qual programa não consegue se conectar, e a qual destino.
+- **IPv6 quebrado:** quando ele está ligado, mas ninguém responde.
+- **Problemas na rede local:** dois aparelhos com o mesmo IP ou dois equipamentos distribuindo endereços.
 
 A causa das retransmissões é uma dedução a partir das medições, por isso o relatório informa a confiança.
 
@@ -133,12 +143,32 @@ Só entram na lista entradas que apontam para programas que não existem mais e 
 
 ## Ferramentas
 
-- **Rede:** ver os aparelhos ligados à sua rede, definir DNS, limpar o cache de DNS, renovar o endereço IP e restaurar os ajustes de rede.
+- **Rede:** ver os aparelhos ligados à sua rede, definir DNS, gravar as falhas de uma internet que cai e volta, limpar o cache de DNS, renovar o endereço IP e restaurar os ajustes de rede.
+- **Análise de tráfego:** raio X de um programa, qualidade de chamada, tráfego sem proteção e análise de capturas de outro PC.
 - **Pendrives e arquivos:** vacina contra início automático, limpeza de pendrive infectado, recuperação de arquivos e apagamento sem volta.
 
 ### Aparelhos na rede
 
 Mostra tudo o que está ligado ao mesmo roteador, com nome e fabricante quando o aparelho os informa. Marque os que você reconhece, e nas próximas buscas só os outros aparecem como novos. Celulares podem sortear outro endereço e voltar como novos. Use só em redes suas ou com autorização do dono.
+
+### Gravador de falhas
+
+Para a internet que cai e volta. Ele mede a conexão a cada segundo, por até 24 horas, e no fim mostra a hora e a duração de cada queda e em que trecho ela começou: **computador, roteador ou provedor**. O resultado pode ser salvo e enviado ao provedor.
+
+Como administrador, ele grava também os pacotes que abrem conexões e os de DNS, DHCP, ARP e ICMP, nunca o conteúdo. Só os 2 minutos em volta de cada falha são guardados, e tudo é apagado ao fechar o NetGrid, menos o que você salvar.
+
+### Análise de tráfego
+
+As três primeiras gravam enquanto você usa o computador e pedem administrador.
+
+| Ferramenta | O que mostra | Limite |
+|---|---|---|
+| **Raio X de um programa** | Com quais servidores um jogo ou aplicativo fala, de que empresa são, e se a demora está no caminho, no servidor ou na sua internet. | O país é o do **registro** do endereço, não o do servidor. Quando a resposta é rápida, o NetGrid informa a distância máxima possível. |
+| **Qualidade de chamada** | Perda, variação e tempo de resposta em Teams, Zoom, Discord e parecidos, e em que trecho está a falha. | É uma estimativa do que chega até você. A voz que sai só pode ser avaliada no outro lado. |
+| **Tráfego sem proteção** | Quem usa HTTP, FTP, Telnet, câmera ou e-mail sem criptografia, e se uma senha passou aberta. | Observa as portas usuais desses serviços. |
+| **Abrir captura de outro PC** | O mesmo relatório do diagnóstico, em tela, HTML e PDF, a partir de um `.pcap`, `.pcapng` ou `.cap`. | Só há conclusões sobre a rede: nada sobre o computador ou o sinal do Wi-Fi. |
+
+Privacidade: as gravações ficam no computador e são apagadas. Senhas são detectadas, mas nunca mostradas nem guardadas. Para identificar as empresas, o Raio X consulta por DNS a base pública da Team Cymru, enviando só os endereços dos servidores.
 
 ### Definir DNS
 
@@ -216,6 +246,8 @@ O NetGrid é feito em C# com WPF sobre o .NET Framework 4.8, que já faz parte d
 .\tests\dns.ps1      # escolha do DNS; com -Trocar, troca o deste computador e devolve (administrador)
 .\tests\disk.ps1     # recuperação, vacina e apagamento em discos virtuais; pede administrador
 python tests\run.py
+.\tests\trafego.ps1   # análise de tráfego; -Gravar grava 20 segundos de verdade em cada ferramenta (administrador)
+.\tests\gravador.ps1  # gravador de falhas; -Gravar faz uma gravação real de 25 segundos (administrador)
 
 # Gera os dois arquivos de uma versão
 .\build.ps1 -Zip

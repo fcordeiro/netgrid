@@ -121,18 +121,18 @@ namespace NetGrid
 
             // Cabeçalho
             double tx = x0; foreach (char c in "NETGRID") { d.Text(light, 13, Cy, tx, d.Y + 12, c.ToString()); tx += light.Width(c.ToString(), 13) + 5; }
-            string who = string.Join(" · ", new[] { string.IsNullOrWhiteSpace(r.Client) ? null : "Cliente: " + r.Client, string.IsNullOrWhiteSpace(r.Technician) ? null : "Técnico: " + r.Technician, r.Start.ToLocalTime().ToString("dd/MM/yyyy HH:mm") }.Where(x => x != null));
+            string who = string.Join(" · ", new[] { r.Source != null ? "Captura: " + r.Source + ", computador " + r.Link.Ip : string.IsNullOrWhiteSpace(r.Client) ? null : "Cliente: " + r.Client, string.IsNullOrWhiteSpace(r.Technician) ? null : "Técnico: " + r.Technician, r.Start.ToLocalTime().ToString("dd/MM/yyyy HH:mm") }.Where(x => x != null));
             var wl = PdfDoc.Wrap(9, w - 150, new PdfDoc.Run(reg, who)); foreach (var l in wl) { double lw = l.Sum(z => z.F.Width(z.S, 9)); d.Line(l, 9, Mut, x0 + w - lw, d.Y, 14); d.Y += 14; }
             d.Y += 8; d.Rect(x0, d.Y, w, .7, Rule); d.Y += 20;
             para(Diagnosis.Headline(r), light, 22, Col(r.Worst), 2); para(Diagnosis.Summary(r), reg, 11.5, Ink, 14);
 
             // Caminho da conexão
-            double cw = w / Technical.Path.Length; d.Room(60); for (int i = 0; i < Technical.Path.Length; i++)
+            double cw = w / Technical.Path.Length; if (r.Source == null) d.Room(60); for (int i = 0; i < Technical.Path.Length && r.Source == null; i++)
             {
                 var hop = Technical.Path[i].Item1; var s = Diagnosis.HopState(r, hop); double cx = x0 + cw * (i + .5); if (i > 0) d.Rect(cx - cw + 7, d.Y + 7, cw - 14, 1.4, Col(s)); d.Ring(cx, d.Y + 7.7, 6, Col(s));
                 string n = Technical.HopName(r, hop), t = Technical.HopText(s); d.Text(bold, 10, Ink, cx - bold.Width(n, 10) / 2, d.Y + 29, n); d.Text(reg, 9, Col(s), cx - reg.Width(t, 9) / 2, d.Y + 41, t);
             }
-            d.Y += 56; d.Rect(x0, d.Y, w, .7, Rule); d.Y += 10; var mt = Technical.Metrics(r); cw = w / mt.Count;
+            if (r.Source == null) { d.Y += 56; d.Rect(x0, d.Y, w, .7, Rule); d.Y += 10; } var mt = Technical.Metrics(r); cw = w / mt.Count;
             for (int i = 0; i < mt.Count; i++) { double x = x0 + cw * i; d.Text(reg, 8.5, Mut, x, d.Y + 9, mt[i][0]); d.Text(light, 21, Ink, x, d.Y + 31, mt[i][1]); d.Text(reg, 9.5, Mut, x + light.Width(mt[i][1], 21) + 4, d.Y + 31, mt[i][2]); }
             d.Y += 42; d.Rect(x0, d.Y, w, .7, Rule); d.Y += 6;
 
@@ -153,17 +153,17 @@ namespace NetGrid
                 }
             }
 
-            h2("Jogos online"); Table(d, reg, reg, 10, new[] { "Serviço", "Situação", "Resposta" }, r.Services.Select(s => new[] { s.Name, s.Status, s.BestMs > 0 ? Util.Ms(s.BestMs) : "—" }).ToList(), x0, w, true);
+            if (r.Source == null) { h2("Jogos online"); Table(d, reg, reg, 10, new[] { "Serviço", "Situação", "Resposta" }, r.Services.Select(s => new[] { s.Name, s.Status, s.BestMs > 0 ? Util.Ms(s.BestMs) : "—" }).ToList(), x0, w, true);
             if (r.Regions.Count > 0) { d.Y += 5; para("Ping estimado para partidas: " + string.Join(" · ", r.Regions.Select(x => x.Role + " " + (x.Ok ? Util.Ms(x.TcpMs) : "sem resposta"))), reg, 9, Mut, 0); }
-            var pc = Technical.MachineRows(r); d.Room(60 + pc.Count * 23); h2("Computador"); Table(d, reg, reg, 10, null, pc, x0, w, false);
+            var pc = Technical.MachineRows(r); d.Room(60 + pc.Count * 23); h2("Computador"); Table(d, reg, reg, 10, null, pc, x0, w, false); }
             if (full)
             {
                 d.NewPage(); para("Detalhes técnicos", light, 20, Cy, 2);
                 foreach (var s in Technical.Sections(r)) { d.Y += 12; d.Room(74); para(s.Title, bold, 11.5, Cy, 1); if (s.Note != null) para(s.Note, reg, 9, Mut, 2); if (s.Rows.Count > 0) Table(d, mono, reg, 8, s.Head, s.Rows, x0, w, false); }
             }
-            string foot = "NetGrid " + r.Version + " · teste de " + r.DurationSec.ToString("0") + " s. Os resultados valem para o momento do teste.";
+            string foot = "NetGrid " + r.Version + " · " + (r.Source != null ? "captura" : "teste") + " de " + r.DurationSec.ToString("0") + " s. Os resultados valem para o momento " + (r.Source != null ? "da captura." : "do teste.");
             for (int i = 0; i < d.Pages.Count; i++) { d.On(i); string n = (i + 1) + " de " + d.Pages.Count; d.Text(reg, 8, Mut, x0, PdfDoc.H - 28, foot); d.Text(reg, 8, Mut, x0 + w - reg.Width(n, 8), PdfDoc.H - 28, n); }
-            d.Save(path, "Diagnóstico de rede " + (string.IsNullOrWhiteSpace(r.Client) ? r.Machine.Name : r.Client), string.IsNullOrWhiteSpace(r.Technician) ? "NetGrid" : r.Technician);
+            d.Save(path, (r.Source != null ? "Análise de captura " : "Diagnóstico de rede ") + (string.IsNullOrWhiteSpace(r.Client) ? r.Machine.Name : r.Client), string.IsNullOrWhiteSpace(r.Technician) ? "NetGrid" : r.Technician);
         }
 
         /// <summary>Colunas estreitas ficam com o tamanho do conteúdo; as largas dividem o que sobra. O cabeçalho se repete a cada página.</summary>

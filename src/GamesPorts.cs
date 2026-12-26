@@ -89,7 +89,22 @@ namespace NetGrid
             }
             return res;
         }
-        static string Pname(int pid) { try { return pid == 4 ? "Sistema (Windows)" : pid == 0 ? "" : Process.GetProcessById(pid).ProcessName; } catch { return "PID " + pid; } }
+        internal static string Pname(int pid) { try { return pid == 4 ? "Sistema (Windows)" : pid == 0 ? "" : Process.GetProcessById(pid).ProcessName; } catch { return "PID " + pid; } }
+
+        /// <summary>Porta local e PID de cada conexão existente agora, sem as portas em espera.</summary>
+        internal static IEnumerable<Tuple<int, int>> Owners() { return Rows().Where(r => r.Item3 != 2 && r.Item2 > 0).Select(r => Tuple.Create(r.Item1, r.Item2)).Distinct(); }
+
+        [DllImport("iphlpapi.dll")] static extern int GetExtendedUdpTable(IntPtr t, ref int size, bool order, int af, int cls, int res);
+        /// <summary>Porta local e PID de cada programa que usa UDP agora (jogos, chamadas, vídeo).</summary>
+        internal static IEnumerable<Tuple<int, int>> UdpOwners()
+        {
+            var o = new List<Tuple<int, int>>(); foreach (int af in new[] { 2, 23 })
+            {
+                int sz = 0; GetExtendedUdpTable(IntPtr.Zero, ref sz, false, af, 1, 0); sz += 4096; var p = Marshal.AllocHGlobal(sz);
+                try { if (GetExtendedUdpTable(p, ref sz, false, af, 1, 0) != 0) continue; int n = Marshal.ReadInt32(p), row = af == 2 ? 12 : 28; for (int i = 0; i < n; i++) { var q = IntPtr.Add(p, 4 + i * row); int po = af == 2 ? 4 : 20, pid = Marshal.ReadInt32(q, af == 2 ? 8 : 24); if (pid > 0) o.Add(Tuple.Create(Marshal.ReadByte(q, po) << 8 | Marshal.ReadByte(q, po + 1), pid)); } } finally { Marshal.FreeHGlobal(p); }
+            }
+            return o.Distinct();
+        }
 
         /// <summary>Acumula porta local → processo enquanto a captura roda.</summary>
         public static void Snapshot(IDictionary<int, string> map) { foreach (var r in Rows()) if (r.Item3 != 2 && r.Item2 > 0) { string cur; if (!map.TryGetValue(r.Item1, out cur)) map[r.Item1] = Pname(r.Item2); } }

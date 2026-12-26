@@ -70,8 +70,14 @@ namespace NetGrid
         /// <summary>Porcentagem de antivírus que reconhecem o arquivo como malware, pela Team Cymru. −1 = desconhecido; −2 = sem resposta. Só a impressão digital do arquivo sai do computador.</summary>
         public static int Known(string sha1)
         {
-            IntPtr p; int st = DnsQuery_W(sha1.ToLowerInvariant() + ".malware.hash.cymru.com", 16, 8, IntPtr.Zero, out p, IntPtr.Zero); if (st == 9003 || st == 9501) return -1; if (st != 0) return -2;
-            try { for (IntPtr q = p; q != IntPtr.Zero; q = Marshal.ReadIntPtr(q)) { if (Marshal.ReadInt16(q, IntPtr.Size * 2) != 16) continue; int b = IntPtr.Size * 2 + 16; if (Marshal.ReadInt32(q, b) < 1) continue; string t = Marshal.PtrToStringUni(Marshal.ReadIntPtr(q, b + IntPtr.Size)); var m = Regex.Match(t ?? "", @"^\s*\d{8,}\s+(\d{1,3})\s*$"); if (m.Success) return int.Parse(m.Groups[1].Value); } return -1; } finally { DnsRecordListFree(p, 1); }
+            int st; var l = Txt(sha1.ToLowerInvariant() + ".malware.hash.cymru.com", 8, out st); if (st == 9003 || st == 9501) return -1; if (st != 0) return -2;
+            foreach (string t in l) { var m = Regex.Match(t, @"^\s*\d{8,}\s+(\d{1,3})\s*$"); if (m.Success) return int.Parse(m.Groups[1].Value); } return -1;
+        }
+        /// <summary>Registros TXT de um nome, pelo DNS do Windows. Estado: 0 = achou, 9003 ou 9501 = não existe, outro = sem resposta.</summary>
+        internal static List<string> Txt(string name, int opt, out int st)
+        {
+            var l = new List<string>(); IntPtr p; st = DnsQuery_W(name, 16, opt, IntPtr.Zero, out p, IntPtr.Zero); if (st != 0) return l;
+            try { for (IntPtr q = p; q != IntPtr.Zero; q = Marshal.ReadIntPtr(q)) { if (Marshal.ReadInt16(q, IntPtr.Size * 2) != 16) continue; int b = IntPtr.Size * 2 + 16; if (Marshal.ReadInt32(q, b) >= 1) l.Add(Marshal.PtrToStringUni(Marshal.ReadIntPtr(q, b + IntPtr.Size)) ?? ""); } return l; } finally { DnsRecordListFree(p, 1); }
         }
         static string Sha1(string f) { using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var h = SHA1.Create()) return string.Concat(h.ComputeHash(s).Select(b => b.ToString("x2"))); }
         public static List<Item> Reputation(Action<string> log, CancellationToken ct)

@@ -16,6 +16,10 @@ namespace NetGrid
             var o = r.Findings; o.Clear(); var l = r.Link;
             Action<Sev, Hop, string, string, string, string, string, string, string[]> add = (s, h, id, t, w, e, f, c, ev) => o.Add(new Finding { Severity = s, Where = h, Id = id, Title = t, What = w, Effect = e, Fix = f, Confidence = c, Evidence = ev.Where(x => x != null).ToList() });
 
+            if (r.Source != null)
+            {   // só há pacotes: nada se sabe do computador, do Wi-Fi nem do roteador de quem gravou
+                Packets(r, add, new Ctx()); Traffic(r, add, 0); foreach (var f in o.Where(f => f.Id == "retransmissao" && f.Confidence == "baixa")) f.Fix = "Rode o diagnóstico no próprio computador, no momento da lentidão, para descobrir o trecho."; foreach (var f in o) f.What = f.What.Replace("durante o teste", "durante a captura"); Sort(o); return;
+            }
             if (!l.Connected)
             {
                 add(Sev.Crit, Hop.Link, "sem-link", "O computador está sem conexão", "Nenhuma placa de rede está conectada a um roteador.", "Nada que dependa de internet funciona.", "Conecte o cabo ou o Wi-Fi. Se não houver sinal, teste outro cabo e veja se a placa aparece no Gerenciador de Dispositivos.", "alta", new string[0]);
@@ -71,6 +75,7 @@ namespace NetGrid
             else if (capDnsSlow) add(Sev.Warn, Hop.Router, "dns-lento", "Algumas consultas de DNS demoraram", c.DnsSlow + " consultas levaram mais de meio segundo.", "Alguns sites demoram a começar a abrir.", dnsFix, "média", dnsEv.Concat(c.SlowDnsList.Take(5).Select(s => s.Name + ": " + F(s.Seconds, "0.00") + " s")).ToArray());
 
             Packets(r, add, new Ctx { LocalBad = localBad, Weak = weak, LocalLoss = localLoss, NetLoss = netLoss, LoadedAdd = loadedAdd, LoadedLoss = loadedLoss, GwLoadAdd = gwLoadAdd });
+            if (net != null || anyService) Traffic(r, add, net == null ? 0 : net.Avg);
 
             // ---- jogos ----
             var down = r.Services.Where(s => s.Status == "Sem conexão").ToList(); var part = r.Services.Where(s => s.Status == "Parcial").ToList();
@@ -137,6 +142,34 @@ namespace NetGrid
             }
         }
 
+        /// <summary>Conclusões que vêm dos pacotes, mas não dependem de volume: valem para o diagnóstico e para o gravador de falhas.</summary>
+        public static void Traffic(Report r, Action<Sev, Hop, string, string, string, string, string, string, string[]> add, double ping)
+        {
+            var c = r.Capture; if (!c.Ran) return; Func<string, string> prog = s => string.IsNullOrEmpty(s) ? "programa não identificado" : s;
+            foreach (var x in c.Conflicts.Take(3))
+                add(x.Own || x.Router ? Sev.Crit : Sev.Warn, x.Own ? Hop.Pc : Hop.Router, "conflito-ip", x.Own ? "Outro aparelho usa o mesmo IP deste computador" : x.Router ? "Dois aparelhos respondem pelo endereço do roteador" : "Dois aparelhos disputam o mesmo IP", "O endereço " + x.Ip + " aparece em mais de um aparelho ao mesmo tempo.", x.Own ? "A conexão cai e volta sem motivo aparente." : x.Router ? "A internet some e volta para a casa toda." : "Os dois aparelhos perdem a conexão de tempos em tempos.",
+                    x.Own ? "Use “Renovar endereço IP” em Ferramentas. Se este computador tem IP fixo, troque por um fora da faixa automática do roteador." : x.Router ? "Procure outro roteador, repetidor ou câmera com o IP " + x.Ip + " e mude o endereço dele. Se não houver nenhum, alguém pode estar interceptando a rede: troque a senha do Wi-Fi." : "Reinicie os dois aparelhos. Se um deles tem IP fixo, deixe em automático.", x.Own ? "alta" : "média", new[] { x.Ip + " anunciado por " + string.Join(" e ", x.Macs), "Repetidores de Wi-Fi antigos podem causar essa leitura" });
+            if (c.DhcpServers.Count > 1) add(Sev.Warn, Hop.Router, "dhcp-duplo", "Mais de um equipamento distribui endereços na rede", "Responderam ao pedido de endereço: " + string.Join(" e ", c.DhcpServers) + ".", "Conforme quem responde primeiro, o aparelho fica sem internet ou não enxerga os outros.", "Deixe só o roteador principal com o DHCP ligado. No outro, use o modo ponto de acesso ou desligue o DHCP. Em empresas, dois servidores podem ser intencionais.", "média", c.DhcpServers.Select(s => "Servidor DHCP " + s).ToArray());
+
+            long badDns = c.DnsServFail + c.DnsRefused + c.DnsNoAnswer, all = c.DnsCount + c.DnsNoAnswer;
+            if (badDns >= 5 && badDns * 10 >= all && !r.Findings.Any(f => f.Id == "dns-falha")) add(badDns * 3 >= all ? Sev.Crit : Sev.Warn, Hop.Router, "dns-erros", "O DNS está falhando em parte das consultas", badDns + " de " + all + " consultas terminaram em erro ou sem resposta.", "Alguns sites não abrem na primeira tentativa ou parecem fora do ar.", "Em Ferramentas, use “Definir DNS” para comparar e trocar. Se só um endereço falhar, o problema é daquele site.", "média", new[] { "Sem resposta " + c.DnsNoAnswer + ", falha do servidor " + c.DnsServFail + ", recusadas " + c.DnsRefused }.Concat(c.DnsErrors.Where(e => e.Kind != "o nome não existe").Take(5).Select(e => e.Name + ": " + e.Kind + " (" + e.Server + ")")).ToArray());
+
+            bool noV6 = c.V6Dead >= 3 && c.V6Ok == 0;
+            if (noV6) add(Sev.Warn, Hop.Router, "ipv6-mudo", "O IPv6 está ligado, mas não funciona", "Os programas tentaram " + c.V6Dead + " conexões por IPv6 e nenhuma teve resposta.", "Sites e jogos demoram a abrir, porque só passam para o IPv4 depois de esperar.", "Reinicie o roteador. Se continuar, peça ao provedor para corrigir o IPv6 ou desligue-o no roteador.", "média", new[] { "Conexões IPv6: " + c.V6Connects + " tentadas, " + c.V6Ok + " abertas" });
+            var fail = c.Failed.Where(f => !(noV6 && f.Ip.Contains(":"))).ToList(); int tries = fail.Sum(f => f.Count), far = fail.Where(f => !f.Refused && !f.Lan).Select(f => f.Ip).Distinct().Count(); bool wide = far >= 5 && tries * 5 >= c.Connects;
+            if (fail.Any(f => f.Count >= 2) || wide)
+            {
+                var one = fail.Select(f => f.Process).Distinct().ToList(); string who = one.Count == 1 && one[0] != "" ? one[0] : null;
+                add(wide ? Sev.Warn : Sev.Info, wide ? Hop.Isp : Hop.Remote, "conexoes-falhas", who != null ? who + " não consegue se conectar" : wide ? "Muitas conexões ficam sem resposta" : "Alguns programas não conseguem se conectar", tries + (tries == 1 ? " tentativa de conexão falhou" : " tentativas de conexão falharam") + " durante o teste, de " + c.Connects + ".", "O programa espera, tenta de novo ou mostra erro, mesmo com a internet funcionando.",
+                    fail.All(f => f.Lan) ? "O destino é um aparelho da própria rede: confira se ele está ligado e se o IP mudou." : "“Sem resposta” costuma ser bloqueio no firewall, no antivírus ou no roteador, ou servidor fora do ar. “Recusada” quer dizer que o servidor respondeu, mas não aceita a conexão.", "média", fail.Take(6).Select(f => prog(f.Process) + " → " + f.Host + ":" + f.Port + " " + (f.Refused ? "recusada" : "sem resposta") + (f.Lan ? ", aparelho da rede local" : "") + " (" + f.Count + "×)").ToArray());
+            }
+
+            // Mediana de 3 ou mais conexões, fora do teste de velocidade: uma demora isolada não acusa ninguém.
+            var slow = c.Servers.Where(s => s.Conns >= 3 && !Tshark.Lan(s.Ip) && (s.ConnectMs > Math.Max(400, ping + 300) || s.ReplyMs > 800)).ToList(); int seen = c.Servers.Count(s => s.Conns >= 3);
+            if (slow.Count > 0 && (slow.Count <= 2 || slow.Count * 2 < seen)) add(Sev.Info, Hop.Remote, "servidor-lento", slow.Count == 1 ? "Um servidor demora a responder: " + slow[0].Host : slow.Count + " servidores demoram a responder", "O restante da internet respondeu normalmente no mesmo momento.", "A lentidão aparece só no site ou programa que usa esse servidor.", "Não há o que corrigir neste computador. Repita mais tarde ou contate o serviço.", "média", slow.Take(5).Select(s => s.Host + (s.Process == "" ? "" : " [" + s.Process + "]") + ": conectou em " + Util.Ms(s.ConnectMs) + (s.ReplyMs < 0 ? "" : ", respondeu em mais " + Util.Ms(s.ReplyMs)) + " (" + s.Conns + " conexões)").ToArray());
+            if (c.TooBig >= 3 && !r.Findings.Any(f => f.Id == "mtu")) add(Sev.Info, Hop.Router, "mtu-aviso", "Pacotes grandes são recusados no caminho", "Um equipamento avisou " + c.TooBig + " vezes que o pacote não cabia.", "Costuma se resolver sozinho. Se algum site ou VPN conecta e trava, esta é a pista.", "Se houver sintomas, ajuste o MTU do roteador" + (c.TooBigMtu > 0 ? " para " + c.TooBigMtu : "") + " ou teste sem a VPN.", "baixa", new[] { "ICMP “fragmentation needed”: " + c.TooBig + (c.TooBigMtu > 0 ? ", MTU informado " + c.TooBigMtu : "") });
+        }
+
         static void Machine(Report r, Action<Sev, Hop, string, string, string, string, string, string, string[]> add)
         {
             var m = r.Machine;
@@ -163,7 +196,7 @@ namespace NetGrid
         public static string Summary(Report r)
         {
             var bad = r.Findings.Where(f => f.Severity >= Sev.Warn).ToList(); string cap = r.Capture.Ran ? "" : " A análise de pacotes não foi feita, então falhas intermitentes podem ter passado.";
-            if (r.Capture.Incomplete) cap = " A captura de pacotes ficou incompleta; repita o teste para confirmar."; if (bad.Count == 0) return "No momento do teste, a conexão e o computador estavam funcionando bem." + cap;
+            if (r.Capture.Incomplete) cap = " A captura de pacotes ficou incompleta; repita o teste para confirmar."; if (r.Source != null) return (bad.Count == 0 ? r.Capture.Segs < MinSegs ? "Não há sinal de problema, mas a captura tem pouco tráfego para uma conclusão." : "O tráfego gravado não mostra problemas de rede." : "Conclusões tiradas só dos pacotes gravados.") + (r.Capture.TimedOut ? " A análise passou do tempo limite e ficou parcial." : ""); if (bad.Count == 0) return "No momento do teste, a conexão e o computador estavam funcionando bem." + cap;
             var h = bad.GroupBy(f => f.Where).OrderByDescending(g => g.Sum(f => f.Severity == Sev.Crit ? 3 : 1)).First().Key;
             string s = h == Hop.Pc ? "O que mais pesa está no próprio computador, não na internet." : h == Hop.Link ? "O que mais pesa está entre o computador e o roteador (" + (r.Link.IsWifi ? "Wi-Fi" : "cabo ou placa") + ")." : h == Hop.Router ? "O que mais pesa está no roteador ou na configuração da rede." : h == Hop.Isp ? "O que mais pesa está depois do roteador, na rede do provedor." : "O que mais pesa está nos servidores acessados, fora da rede do cliente.";
             return s + cap;

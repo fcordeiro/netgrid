@@ -9,8 +9,11 @@ $refs = 'mscorlib','System','System.Core','System.Management','System.Web.Extens
 $res = @("/res:$root\src\jogos.json,jogos.json"); if (Test-Path "$root\src\main.xaml") { $res += "/res:$root\src\main.xaml,main.xaml" }
 if (Test-Path "$root\src\sobre.mp3") { $res += "/res:$root\src\sobre.mp3,sobre.mp3" }
 $icon = @(); if (Test-Path "$root\src\netgrid.ico") { $icon = "/win32icon:$root\src\netgrid.ico"; $res += "/res:$root\src\netgrid.ico,netgrid.ico" }
-& $csc /nologo /noconfig /nostdlib /target:winexe /platform:anycpu /optimize+ /langversion:latest /utf8output /nowarn:1701,1702 "/win32manifest:$root\src\app.manifest" "/out:$out\NetGrid.exe" $icon $refs $res (Get-ChildItem "$root\src\*.cs" | ForEach-Object FullName)
+# Compila à parte e só então troca: uma falha ou um NetGrid aberto não deixa a pasta sem o programa.
+$new = Join-Path ([IO.Path]::GetTempPath()) "NetGrid-build-$PID.exe"
+& $csc /nologo /noconfig /nostdlib /target:winexe /platform:anycpu /optimize+ /langversion:latest /utf8output /nowarn:1701,1702 "/win32manifest:$root\src\app.manifest" "/out:$new" $icon $refs $res (Get-ChildItem "$root\src\*.cs" | ForEach-Object FullName)
 if ($LASTEXITCODE) { throw 'Falha na compilação' }
+try { Copy-Item $new "$out\NetGrid.exe" -Force } catch { throw 'Compilou, mas o NetGrid.exe está aberto. Feche-o e rode de novo.' } finally { Remove-Item $new -ErrorAction SilentlyContinue }
 Copy-Item "$root\src\jogos.json" $out -Force
 if ($Wireshark) {
   $w = "$out\wireshark"; if (Test-Path $w) { Remove-Item $w -Recurse -Force }

@@ -69,6 +69,12 @@ namespace NetGrid
     public class PeerStat { public string Host, Ip, Process; public long Segments, Retrans, DupAcks, OutOfOrder; public double MBytes; public double RetransPct { get { return Segments == 0 ? 0 : 100.0 * Retrans / Segments; } } }
     public class SlowDns { public string Name, Server; public double Seconds; }
 
+    /// <summary>Tempo para abrir a conexão e, já descontado o caminho, para o servidor dar a primeira resposta. Medianas em ms.</summary>
+    public class ServerTime { public string Host, Ip, Process; public int Port, Conns; public double ConnectMs, ReplyMs; }
+    public class FailedConn { public string Process, Host, Ip; public int Port, Count; public bool Refused, Lan; }
+    public class DnsError { public string Name, Server, Kind; public int Count; }
+    public class IpConflict { public string Ip; public List<string> Macs = new List<string>(); public bool Own, Router; }
+
     public class CaptureStats
     {
         public bool Ran; public string Reason, Method, StopNote; public long Seen, Expected; public bool TimedOut; public double Seconds;
@@ -83,13 +89,17 @@ namespace NetGrid
         public double RetransPct { get { return Segs == 0 ? 0 : 100.0 * Retrans / Segs; } }
         public double IdlePct { get { return SegsIdle == 0 ? 0 : 100.0 * RetransIdle / SegsIdle; } }
         public double LoadPct { get { return SegsLoad == 0 ? 0 : 100.0 * RetransLoad / SegsLoad; } }
+        // ---- o que mais a captura conta, além dos reenvios ----
+        public long Connects, V6Connects, V6Ok, V6Dead, DnsServFail, DnsRefused, DnsNx, DnsNoAnswer, TooBig; public int TooBigMtu;
+        public List<ServerTime> Servers = new List<ServerTime>(); public List<FailedConn> Failed = new List<FailedConn>(); public List<DnsError> DnsErrors = new List<DnsError>();
+        public List<IpConflict> Conflicts = new List<IpConflict>(); public List<string> DhcpServers = new List<string>();
         /// <summary>A captura perdeu pacotes que a rede entregou: números menos confiáveis.</summary>
         public bool Incomplete { get { return TimedOut || (Expected > 0 && Seen < Expected * 0.97) || (Tcp > 0 && AckLost > Math.Max(50, Tcp / 200)); } }
     }
 
     public class Report
     {
-        public string Version = App.Version, Client, Technician; public DateTime Start; public double DurationSec;
+        public string Version = App.Version, Client, Technician, Source; /* Source = nome do arquivo, quando a captura veio de outro computador */ public DateTime Start; public double DurationSec;
         public MachineInfo Machine = new MachineInfo(); public LinkInfo Link = new LinkInfo();
         public PingStats Gateway; public List<PingStats> Internet = new List<PingStats>(); public List<string> Route = new List<string>();
         public int Mtu; public bool Ipv6Ok; public List<DnsStats> Dns = new List<DnsStats>(); public SpeedInfo Speed = new SpeedInfo();

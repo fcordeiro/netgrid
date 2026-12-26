@@ -44,4 +44,17 @@ $r=Base 'Cabo'; $r.Capture.WindowFullByRemote=60; $r.Machine.CpuPct=95; Check 'c
 $r=Base 'Cabo'; $r.Dns[0].Avg=700; $r.Dns[0].Slow=9; Check 'DNS lento' ((Diag $r).Findings.Id -contains 'dns-lento')
 $r=Base 'Cabo'; $r.Capture.OutOfOrder=1500; Check 'fora de ordem' ((Diag $r).Findings.Id -contains 'fora-de-ordem')
 $r=Base 'Cabo'; $r.Link.Connected=$false; Check 'sem conexão' ((Diag $r).Findings.Id -contains 'sem-link')
+# --- conclusões tiradas dos pacotes ---
+function Ids($r){ ,@((Diag $r).Findings | % Id) }
+function Srv($h,$n,$con,$rep){ $s=New-T ServerTime; $s.Host=$h;$s.Ip='203.0.113.9';$s.Process='p';$s.Port=443;$s.Conns=$n;$s.ConnectMs=$con;$s.ReplyMs=$rep; $s }
+function Fail($p,$ip,$n,$ref=$false){ $f=New-T FailedConn; $f.Process=$p;$f.Host=$ip;$f.Ip=$ip;$f.Port=443;$f.Count=$n;$f.Refused=$ref; $f }
+$r=Base 'Cabo'; $r.Capture.Servers.Add((Srv 'longe' 4 700 50)); $r.Capture.Servers.Add((Srv 'perto' 9 20 15)); $r=Diag $r; Check 'servidor lento é culpa dele, sem alarme' ((@($r.Findings)[0].Id -eq 'servidor-lento') -and [int]$r.Worst -eq 1)
+$r=Base 'Cabo'; $r.Capture.Servers.Add((Srv 'longe' 2 900 50)); Check 'poucas conexões não acusam servidor' ((Ids $r).Count -eq 0)
+$r=Base 'Cabo'; 1..6|%{ $r.Capture.Servers.Add((Srv "s$_" 5 700 50)) }; Check 'tudo lento não é culpa de um servidor' ((Ids $r) -notcontains 'servidor-lento')
+$r=Base 'Cabo'; $r.Capture.Connects=40; $r.Capture.Failed.Add((Fail 'jogo' '203.0.113.1' 3)); $r=Diag $r; Check 'programa bloqueado é citado pelo nome' (@($r.Findings)[0].Title -match '^jogo não consegue')
+$r=Base 'Cabo'; $r.Capture.Connects=40; $r.Capture.Failed.Add((Fail 'x' '203.0.113.1' 1)); Check 'uma falha isolada não vira achado' ((Ids $r).Count -eq 0)
+$r=Base 'Cabo'; $r.Capture.Connects=20; 1..6|%{ $r.Capture.Failed.Add((Fail "p$_" "203.0.113.$_" 2)) }; Check 'muitos destinos mudos viram alerta' ([int](Diag $r).Worst -eq 2)
+$r=Base 'Cabo'; $r.Capture.V6Connects=5; $r.Capture.V6Dead=5; $r.Capture.Failed.Add((Fail 'x' '2001:db8::1' 5)); $i=Ids $r; Check 'IPv6 quebrado explica as falhas dele' ($i -contains 'ipv6-mudo' -and $i -notcontains 'conexoes-falhas')
+$r=Base 'Cabo'; $r.Capture.DnsServFail=8; Check 'DNS com erros' ((Ids $r) -contains 'dns-erros'); $r=Base 'Cabo'; $r.Capture.DnsNx=20; Check 'nome inexistente não é defeito' ((Ids $r).Count -eq 0)
+$r=Base 'Cabo'; $k=New-T IpConflict; $k.Ip='192.168.0.10'; $k.Own=$true; $k.Macs.Add('AA'); $r.Capture.Conflicts.Add($k); $r.Capture.DhcpServers.Add('a'); $r.Capture.DhcpServers.Add('b'); $i=Ids $r; Check 'conflito de IP e DHCP duplo' ($i -contains 'conflito-ip' -and $i -contains 'dhcp-duplo')
 exit $script:bad

@@ -22,7 +22,7 @@ namespace NetGrid
 {
     public static class App
     {
-        public const string Version = "1.2.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
+        public const string Version = "1.3.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
         static JavaScriptSerializer Js { get { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; } }
         public static void SaveJson(object o, string path) { File.WriteAllText(path, Js.Serialize(o)); }
         public static Report LoadReport(string path) { return Js.Deserialize<Report>(File.ReadAllText(path)); }
@@ -30,6 +30,7 @@ namespace NetGrid
         /*  NetGrid.exe                          abre a interface
             --scan saida.json                    diagnóstico completo sem interface
             --analyze captura saida.json ip      analisa uma captura existente
+            --open captura saida.html [ip]       relatório de uma captura feita em outro computador
             --list-tools saida.txt               lista o que a manutenção encontraria, sem alterar nada
             --map saida.txt [letra]              resume o mapa do disco (administrador)
             --shots pasta [relatorio.json]       salva imagens das telas
@@ -51,7 +52,11 @@ namespace NetGrid
                 if (a.Length >= 4 && a[0] == "--analyze")
                 {
                     string src = Path.GetFullPath(a[1]), dst = Path.GetFullPath(a[2]), tmp = Path.Combine(Util.Session, "n.pcap"); var c = new CaptureStats(); var n = PcapNormalizer.Run(src, tmp); c.Converted = n.Converted; c.Duplicates = n.Duplicates; c.Undecoded = n.Undecoded;
-                    Tshark.Analyze(tmp, c, new HashSet<string>(a[3].Split(',')), new Dictionary<int, string>(), new List<Tuple<double, double>>(), new Dictionary<string, string>(), CancellationToken.None); SaveJson(c, dst); return 0;
+                    Tshark.Analyze(tmp, c, new Tshark.Context { Local = new HashSet<string>(a[3].Split(',')), Gateway = a.Length > 4 ? a[4] : null }, CancellationToken.None); SaveJson(c, dst); return 0;
+                }
+                if (a.Length >= 3 && a[0] == "--open")
+                {
+                    var o = Foreign.Open(Path.GetFullPath(a[1]), CancellationToken.None); var r = Foreign.Analyze(o, a.Length > 3 ? a[3] : null, CancellationToken.None); string dst = Path.GetFullPath(a[2]); SaveJson(r, Path.ChangeExtension(dst, ".json")); ReportHtml.Save(r, dst); ReportPdf.Save(r, Path.ChangeExtension(dst, ".pdf"), true); return 0;
                 }
                 if (a.Length >= 3 && a[0] == "--pdf")
                 {
@@ -79,7 +84,7 @@ namespace NetGrid
                 try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "NetGrid-erro.txt"), e.ToString()); } catch { }
                 if (a.Length == 0 || a[0] == "--atualizado") MessageBox.Show("O NetGrid encontrou um erro e precisa fechar.\n\n" + e.Message, "NetGrid"); return 1;
             }
-            finally { Util.CleanupSession(); }
+            finally { Capture.Abort(); Util.CleanupSession(); }
         }
     }
 }
