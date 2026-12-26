@@ -23,7 +23,7 @@ namespace NetGrid
         {
             get
             {
-                if (session == null) { session = Path.Combine(Path.GetTempPath(), "NetGrid-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(session); }
+                lock (Oem) if (session == null) { string d = Path.Combine(Path.GetTempPath(), "NetGrid-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(d); session = d; }
                 return session;
             }
         }
@@ -94,9 +94,13 @@ namespace NetGrid
         }
         public static string Ms(double v) { return v < 10 ? v.ToString("0.0") + " ms" : v.ToString("0") + " ms"; }
 
-        public static bool RestartAsAdmin()
+        /// <summary>Abre um arquivo ou site no programa padrão. Pelo Explorer, para que ele não herde o modo administrador.</summary>
+        public static void Open(string target) { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + target + "\"") { UseShellExecute = false }); }
+
+        /// <returns>false quando o usuário recusa a permissão; o programa segue em modo limitado.</returns>
+        public static bool RestartAsAdmin(params string[] args)
         {
-            try { Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas", WorkingDirectory = BaseDir }); return true; }
+            try { Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, string.Join(" ", args) + " --elevado") { UseShellExecute = true, Verb = "runas", WorkingDirectory = BaseDir }); return true; }
             catch { return false; }
         }
     }

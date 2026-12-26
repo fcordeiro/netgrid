@@ -5,8 +5,9 @@ $csc = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft Visual Studio", "$env:P
 if (!$csc) { throw 'Instale o Visual Studio Build Tools (compilador C#).' }
 New-Item -ItemType Directory -Force $out | Out-Null
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$refs = 'mscorlib','System','System.Core','System.Management','System.Web.Extensions','System.Xml','System.Xml.Linq','System.Xaml','System.IO.Compression','System.IO.Compression.FileSystem','Microsoft.CSharp','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework' | ForEach-Object { "/r:$fw\$_.dll" }
+$refs = 'mscorlib','System','System.Core','System.Management','System.Web.Extensions','System.Xml','System.Xml.Linq','System.Xaml','System.IO.Compression','System.IO.Compression.FileSystem','Microsoft.CSharp','System.Windows.Forms','System.Drawing','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework' | ForEach-Object { "/r:$fw\$_.dll" }
 $res = @("/res:$root\src\jogos.json,jogos.json"); if (Test-Path "$root\src\main.xaml") { $res += "/res:$root\src\main.xaml,main.xaml" }
+if (Test-Path "$root\src\sobre.mp3") { $res += "/res:$root\src\sobre.mp3,sobre.mp3" }
 $icon = @(); if (Test-Path "$root\src\netgrid.ico") { $icon = "/win32icon:$root\src\netgrid.ico"; $res += "/res:$root\src\netgrid.ico,netgrid.ico" }
 & $csc /nologo /noconfig /nostdlib /target:winexe /platform:anycpu /optimize+ /langversion:latest /utf8output /nowarn:1701,1702 "/win32manifest:$root\src\app.manifest" "/out:$out\NetGrid.exe" $icon $refs $res (Get-ChildItem "$root\src\*.cs" | ForEach-Object FullName)
 if ($LASTEXITCODE) { throw 'Falha na compilação' }

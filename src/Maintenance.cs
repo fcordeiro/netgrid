@@ -10,18 +10,25 @@ using System.Threading;
 
 namespace NetGrid
 {
-    public class Item { public string Key, Name, Detail; public bool Checked; public object Tag; }
+    public class Item { public string Key, Name, Detail; public bool Checked, Locked; public object Tag; public long Bytes; public Sev Sev; } // Locked = só informa
 
     public class Tool
     {
-        public string Group, Name, What, Button, Confirm; public bool Admin, Restart;
+        public string Group, Name, What, Button, Confirm, Link, Word; public bool Admin, Auto; // Auto = a lista é imediata; Link = botão para outra ferramenta; Word = palavra a digitar para confirmar
         public Func<Action<string>, CancellationToken, List<Item>> List; // null = sem seleção
         public Action<List<Item>, Action<string>, CancellationToken> Run;
-        public Func<string> Status;
+        public Func<string> Status; public Func<string, bool> Already; public string AlreadyText;
+        public Func<Func<string, Action, System.Windows.Controls.Button>, System.Windows.FrameworkElement> View; public Func<List<Item>, DonutData> Chart;
     }
 
     public static class Maintenance
     {
+        // ---------- avisos para a tela ----------
+        public static Action<double> OnProgress; public static Action<DonutData> OnShow; public static Action<int, int, string> OnFound; public static Action OnRefresh;
+        public static void Progress(double pct) { var f = OnProgress; if (f != null) f(pct); }
+        public static void Show(List<Slice> s, string big, string small) { var f = OnShow; if (f != null) f(new DonutData(s, big, small)); }
+        public static void Found(int warn, int crit, string text) { var f = OnFound; if (f != null) f(warn, crit, text); }
+
         // ---------- memória ----------
         [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
         [DllImport("ntdll.dll")] static extern int NtSetSystemInformation(int cls, ref int info, int len);
@@ -50,7 +57,7 @@ namespace NetGrid
         static bool Link(string d) { try { return (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0; } catch { return true; } }
 
         /// <summary>Percorre arquivos sem nunca atravessar junções ou links, para não sair da pasta-alvo.</summary>
-        static IEnumerable<FileInfo> Files(string dir, string pat, bool rec, CancellationToken ct)
+        internal static IEnumerable<FileInfo> Files(string dir, string pat, bool rec, CancellationToken ct)
         {
             var st = new Stack<string>(); if (Directory.Exists(dir) && !Link(dir)) st.Push(dir);
             while (st.Count > 0)
@@ -110,14 +117,14 @@ namespace NetGrid
                 var t = (Target)i.Tag; long b = 0; log("Medindo: " + i.Name);
                 if (t.Recycle) { var q = new RbInfo { Size = Marshal.SizeOf(typeof(RbInfo)) }; if (SHQueryRecycleBin(null, ref q) == 0) b = q.Bytes; }
                 else foreach (var f in TargetFiles(t, ct)) if (Old(f, t.MinHours)) try { b += f.Length; } catch { }
-                if (b == 0) l2.Remove(i); else i.Detail = Util.Bytes(b) + " · " + i.Detail;
+                if (b == 0) l2.Remove(i); else { i.Bytes = b; i.Detail = Util.Bytes(b) + " · " + i.Detail; }
             }
             return l2;
         }
 
         static void Cleanup(List<Item> sel, Action<string> log, CancellationToken ct)
         {
-            long total = 0;
+            long total = 0, all = Math.Max(1, sel.Sum(x => x.Bytes)), done = 0;
             foreach (var i in sel)
             {
                 var t = (Target)i.Tag; long b = 0; int busy = 0;
@@ -125,7 +132,7 @@ namespace NetGrid
                 else
                 {
                     if (t.Wu) Util.Run(Util.Sys("net.exe"), "stop wuauserv /y", 40000);
-                    try { foreach (var f in TargetFiles(t, ct).ToList()) { ct.ThrowIfCancellationRequested(); if (!Old(f, t.MinHours)) continue; try { long n = f.Length; if (f.IsReadOnly) f.IsReadOnly = false; f.Delete(); b += n; } catch { busy++; } } }
+                    try { foreach (var f in TargetFiles(t, ct).ToList()) { ct.ThrowIfCancellationRequested(); if (!Old(f, t.MinHours)) continue; try { long n = f.Length; if (f.IsReadOnly) f.IsReadOnly = false; f.Delete(); b += n; if (total + b - done > all / 100) { done = total + b; Progress(Math.Min(99, 100.0 * done / all)); } } catch { busy++; } } }
                     finally { if (t.Wu) Util.Run(Util.Sys("net.exe"), "start wuauserv", 40000); }
                 }
                 total += b; log(i.Name + ": " + Util.Bytes(b) + " liberados" + (busy > 0 ? " (" + busy + " arquivos em uso foram mantidos)" : ""));
@@ -135,11 +142,12 @@ namespace NetGrid
 
         // ---------- comandos ----------
         static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
-        static readonly Regex Percent = new Regex(@"\d\s?%");
+        static readonly Regex Percent = new Regex(@"(\d{1,3})(?:[.,]\d+)?\s?%");
+        public static double Pct(string s) { var m = Percent.Matches(s); double v = m.Count == 0 ? -1 : double.Parse(m[m.Count - 1].Groups[1].Value); return v > 100 ? -1 : v; }
         static void Cmd(string exe, string args, Action<string> log, CancellationToken ct, Encoding enc = null)
         {
             string last = null; var pct = new Stopwatch(); log("> " + Path.GetFileName(exe) + " " + args);
-            var r = Util.Run(exe, args, 0, enc, s => { s = Ansi.Replace(s.Replace("\0", ""), ""); int k = s.LastIndexOf('\r'); if (k >= 0) s = s.Substring(k + 1); s = s.Trim(); if (s.Length <= 2 || s == last) return; if (Percent.IsMatch(s) && !s.Contains("100")) { if (pct.IsRunning && pct.ElapsedMilliseconds < 5000) return; pct.Restart(); } last = s; log(s); }, ct);
+            var r = Util.Run(exe, args, 0, enc, s => { s = Ansi.Replace(s.Replace("\0", ""), ""); int k = s.LastIndexOf('\r'); if (k >= 0) s = s.Substring(k + 1); s = s.Trim(); if (s.Length <= 2 || s == last) return; double pc = Pct(s); if (pc >= 0) Progress(pc); if (pc >= 0 && s.StartsWith("Progress")) return; if (Percent.IsMatch(s) && !s.Contains("100")) { if (pct.IsRunning && pct.ElapsedMilliseconds < 5000) return; pct.Restart(); } last = s; log(s); }, ct);
             if (r.Err.Trim() != "") log(r.Err.Trim()); if (r.Code != 0) throw new Exception("O comando terminou com o código " + r.Code + " (0x" + r.Code.ToString("X") + ").");
         }
         static string S(string e) { return Util.Sys(e); }
@@ -176,7 +184,7 @@ namespace NetGrid
         }
         static void WingetRun(List<Item> sel, Action<string> log, CancellationToken ct)
         {
-            int ok = 0; foreach (var i in sel) { log("Atualizando " + i.Name); try { bool cut = i.Key.EndsWith("…"); WingetOne("upgrade --id \"" + i.Key.TrimEnd('…') + "\"" + (cut ? "" : " --exact") + " --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", log, ct); ok++; } catch (OperationCanceledException) { throw; } catch (Exception e) { log("Não atualizou " + i.Name + ": " + e.Message); } }
+            int ok = 0, n = 0; foreach (var i in sel) { Progress(100.0 * n++ / sel.Count); log("Atualizando " + i.Name); try { bool cut = i.Key.EndsWith("…"); WingetOne("upgrade --id \"" + i.Key.TrimEnd('…') + "\"" + (cut ? "" : " --exact") + " --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", log, ct); ok++; } catch (OperationCanceledException) { throw; } catch (Exception e) { log("Não atualizou " + i.Name + ": " + e.Message); } }
             log(ok + " de " + sel.Count + " programas atualizados.");
         }
 
@@ -189,10 +197,10 @@ namespace NetGrid
         }
         static void DriverRun(List<Item> sel, Action<string> log, CancellationToken ct)
         {
-            dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Microsoft.Update.Session")); int ok = 0; bool reboot = false;
+            dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Microsoft.Update.Session")); int ok = 0, n0 = 0; bool reboot = false;
             foreach (var i in sel)
             {
-                ct.ThrowIfCancellationRequested(); dynamic c = Activator.CreateInstance(Type.GetTypeFromProgID("Microsoft.Update.UpdateColl")); dynamic u = i.Tag; if (!u.EulaAccepted) u.AcceptEula(); c.Add(u);
+                ct.ThrowIfCancellationRequested(); Progress(100.0 * n0++ / sel.Count); dynamic c = Activator.CreateInstance(Type.GetTypeFromProgID("Microsoft.Update.UpdateColl")); dynamic u = i.Tag; if (!u.EulaAccepted) u.AcceptEula(); c.Add(u);
                 try { log("Baixando " + i.Name); dynamic d = s.CreateUpdateDownloader(); d.Updates = c; d.Download(); ct.ThrowIfCancellationRequested(); log("Instalando " + i.Name); dynamic n = s.CreateUpdateInstaller(); n.Updates = c; dynamic r = n.Install(); int code = r.ResultCode; if (code == 2 || code == 3) ok++; else log("Resultado " + code + " para " + i.Name); reboot |= (bool)r.RebootRequired; } catch (OperationCanceledException) { throw; } catch (Exception e) { log("Falhou: " + e.Message); }
             }
             log(ok + " de " + sel.Count + " drivers instalados." + (reboot ? " Reinicie o computador para concluir." : ""));
@@ -209,20 +217,37 @@ namespace NetGrid
         public static List<Tool> Tools()
         {
             return new List<Tool> {
-                new Tool { Group = "Limpeza", Name = "Liberar memória", What = "Pede aos programas que devolvam a memória ociosa e limpa o cache em espera. O alívio é temporário: se a memória enche sempre, o caminho é fechar programas ou ampliar a RAM.", Button = "Liberar memória", Admin = true, Run = (s, l, c) => FreeMemory(l) },
-                new Tool { Group = "Limpeza", Name = "Limpeza de disco", What = "Apaga arquivos descartáveis. Documentos, fotos e a pasta Downloads não são tocados.", Button = "Limpar selecionados", Confirm = "Os arquivos selecionados serão apagados definitivamente, sem passar pela Lixeira.", List = CleanupList, Run = Cleanup },
-                new Tool { Group = "Limpeza", Name = "Limpeza profunda do Windows", What = "Remove versões antigas de componentes guardadas depois das atualizações. Pode levar de 5 a 30 minutos.", Button = "Iniciar limpeza profunda", Confirm = "Versões substituídas dos componentes serão removidas. Não desligue o computador durante o processo.", Admin = true, Run = (s, l, c) => Cmd(S("dism.exe"), "/Online /Cleanup-Image /StartComponentCleanup", l, c) },
-                new Tool { Group = "Discos", Name = "Otimizar ou desfragmentar", What = "Usa o otimizador do Windows, que escolhe o método certo: desfragmenta HD e envia TRIM ao SSD. SSD nunca é desfragmentado à força.", Button = "Otimizar selecionados", Confirm = "Em um HD grande isso pode levar horas. O computador pode ser usado, mas ficará mais lento.", Admin = true, List = (l, c) => Volumes(), Run = (s, l, c) => { foreach (var i in s) Cmd(S("defrag.exe"), i.Key + ": /O /U", l, c); } },
-                new Tool { Group = "Discos", Name = "Ativar TRIM", What = "O TRIM avisa o SSD quais blocos estão livres e mantém a velocidade de gravação.", Button = "Ativar TRIM", Admin = true, Status = TrimStatus, Run = (s, l, c) => { Cmd(S("fsutil.exe"), "behavior set DisableDeleteNotify 0", l, c); l(TrimStatus()); } },
-                new Tool { Group = "Discos", Name = "Verificar erros no disco", What = "Examina o disco do Windows com o sistema em uso. Problemas simples são corrigidos na hora.", Button = "Verificar disco", Admin = true, Run = (s, l, c) => Cmd(S("chkdsk.exe"), Environment.SystemDirectory.Substring(0, 2) + " /scan", l, c, Encoding.Default) },
-                new Tool { Group = "Atualizações", Name = "Atualizar programas", What = "Procura versões novas dos programas instalados, usando o winget da Microsoft.", Button = "Atualizar selecionados", Confirm = "Os programas selecionados serão atualizados e as licenças deles aceitas em nome do cliente. Salve os trabalhos abertos: alguns programas podem fechar.", List = WingetList, Run = WingetRun },
-                new Tool { Group = "Atualizações", Name = "Atualizar drivers", What = "Procura drivers homologados no Windows Update. Sites de terceiros não são usados.", Button = "Instalar selecionados", Confirm = "A tela pode piscar e a rede pode cair por instantes. Crie um ponto de restauração antes.", Admin = true, List = DriverList, Run = DriverRun },
-                new Tool { Group = "Rede", Name = "Limpar cache de DNS", What = "Resolve sites que não abrem depois de mudarem de endereço.", Button = "Limpar cache", Run = (s, l, c) => Cmd(S("ipconfig.exe"), "/flushdns", l, c) },
-                new Tool { Group = "Rede", Name = "Renovar endereço IP", What = "Pede um novo endereço ao roteador.", Button = "Renovar IP", Confirm = "A conexão cai por alguns segundos.", Admin = true, Run = (s, l, c) => { Util.Run(S("ipconfig.exe"), "/release", 30000); Cmd(S("ipconfig.exe"), "/renew", l, c); } },
-                new Tool { Group = "Rede", Name = "Restaurar ajuste automático do TCP", What = "Devolve ao padrão a janela de recepção do Windows, que alguns “otimizadores” desativam.", Button = "Restaurar", Admin = true, Run = (s, l, c) => Cmd(S("netsh.exe"), "interface tcp set global autotuninglevel=normal", l, c) },
-                new Tool { Group = "Rede", Name = "Redefinir a rede", What = "Restaura Winsock e TCP/IP ao estado original. Use quando nada mais resolver.", Button = "Redefinir rede", Confirm = "IP fixo, se houver, será perdido, e algumas VPNs precisarão ser reinstaladas. Anote as configurações. É preciso reiniciar depois.", Admin = true, Run = (s, l, c) => { Cmd(S("netsh.exe"), "winsock reset", l, c); try { Cmd(S("netsh.exe"), "int ip reset", l, c); } catch (OperationCanceledException) { throw; } catch (Exception e) { l("O TCP/IP retornou um aviso, comum neste comando: " + e.Message); } l("Reinicie o computador para concluir."); } },
-                new Tool { Group = "Windows", Name = "Criar ponto de restauração", What = "Permite voltar atrás se uma atualização ou driver causar problema. O Windows aceita um a cada 24 horas.", Button = "Criar ponto", Admin = true, Run = (s, l, c) => { Cmd(S(@"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -Command \"$ErrorActionPreference='Stop'; $w=$null; Checkpoint-Computer -Description 'NetGrid' -RestorePointType MODIFY_SETTINGS -WarningVariable w -WarningAction SilentlyContinue; if($w){ $w; exit 1 }\"", l, c); l("Ponto de restauração criado."); } },
-                new Tool { Group = "Windows", Name = "Reparar arquivos do Windows", What = "Confere e corrige arquivos do sistema com DISM e SFC. Pode levar de 10 a 40 minutos.", Button = "Iniciar reparo", Admin = true, Run = (s, l, c) => { Cmd(S("dism.exe"), "/Online /Cleanup-Image /RestoreHealth", l, c); Cmd(S("sfc.exe"), "/scannow", l, c, Encoding.Unicode); } },
+                new Tool { Group = "Limpeza", Name = "Liberar memória", What = "Pede aos programas que devolvam a memória ociosa e limpa o cache em espera. O alívio é temporário: se a memória enche sempre, o caminho é fechar programas ou ampliar a RAM.", Button = "Liberar memória", Admin = true, View = b => new LiveDonut(ViewData.Memory, 2), Run = (s, l, c) => FreeMemory(l) },
+                new Tool { Group = "Limpeza", Name = "Limpeza de disco", What = "Apaga arquivos descartáveis. Documentos, fotos e a pasta Downloads não são tocados.", Button = "Limpar selecionados", Confirm = "Os arquivos selecionados serão apagados definitivamente, sem passar pela Lixeira.", View = b => new LiveDonut(ViewData.Drives), Chart = ViewData.Bytes, List = CleanupList, Run = Cleanup },
+                new Tool { Group = "Limpeza", Name = "Limpeza profunda do Windows", What = "Remove versões antigas de componentes guardadas depois das atualizações. Pode levar de 5 a 30 minutos.", Button = "Iniciar limpeza profunda", Confirm = "Versões substituídas dos componentes serão removidas. Não desligue o computador durante o processo.", Admin = true, View = b => new Ring("Pronto"), Run = (s, l, c) => Cmd(S("dism.exe"), "/Online /Cleanup-Image /StartComponentCleanup", l, c) },
+                new Tool { Group = "Discos", Name = "O que ocupa o disco", What = "Soma os arquivos por tipo de uso e lista os maiores. Só lê: nada é apagado.", Button = "Analisar", Auto = true, View = b => new LiveDonut(ViewData.Drives), List = (l, c) => { var v = Volumes(); foreach (var i in v) { i.Checked = i.Key == Environment.SystemDirectory.Substring(0, 1); i.Detail = ((DiskInfo)i.Tag).FreeGb.ToString("0") + " GB livres de " + ((DiskInfo)i.Tag).TotalGb.ToString("0") + " GB"; } return v; }, Run = DiskUse.Run },
+                new Tool { Group = "Discos", Name = "Otimizar ou desfragmentar", What = "Usa o otimizador do Windows, que escolhe o método certo: desfragmenta HD e envia TRIM ao SSD. SSD nunca é desfragmentado à força.", Button = "Otimizar selecionados", Confirm = "Em um HD grande isso pode levar horas. O computador pode ser usado, mas ficará mais lento.", Admin = true, Auto = true, View = b => new DiskMapPanel(b), List = (l, c) => Volumes(), Run = (s, l, c) => { foreach (var i in s) Cmd(S("defrag.exe"), i.Key + ": /O /U", l, c); } },
+                new Tool { Group = "Discos", Name = "Ativar TRIM", What = "O TRIM avisa o SSD quais blocos estão livres e mantém a velocidade de gravação.", Button = "Ativar TRIM", Admin = true, Status = TrimStatus, View = b => new TrimView(), Already = x => x.Contains("já está ativado"), AlreadyText = "TRIM já está ativado", Run = (s, l, c) => { Cmd(S("fsutil.exe"), "behavior set DisableDeleteNotify 0", l, c); l(TrimStatus()); } },
+                new Tool { Group = "Discos", Name = "Verificar erros no disco", What = "Examina o disco do Windows com o sistema em uso. Problemas simples são corrigidos na hora.", Button = "Verificar disco", Admin = true, View = b => new Ring("Pronto"), Run = (s, l, c) => Cmd(S("chkdsk.exe"), Environment.SystemDirectory.Substring(0, 2) + " /scan", l, c, Encoding.Default) },
+                new Tool { Group = "Segurança", Name = "Inspeção de ameaças", What = "Procura rastros de trojans, rootkits e sequestro de dados: processos ocultos, programas disfarçados, inicialização alterada, drivers sem assinatura e avisos de resgate. São indícios, não prova. Leva cerca de 1 minuto.", Button = "Tratar selecionados", Confirm = "O que inicia sozinho será desligado, com backup, e os arquivos serão examinados pelo Microsoft Defender. O NetGrid não apaga nenhum arquivo por conta própria.", Admin = true, Status = Threats.Protection, View = b => new Radar("Pronto para inspecionar"), List = Threats.Inspect, Run = Threats.Treat },
+                new Tool { Group = "Segurança", Name = "Adware e navegadores", What = "Procura o que os antivírus costumam deixar passar: página inicial e buscador trocados, extensões instaladas à força, atalhos alterados, sites que mandam propaganda e programas indesejados.", Button = "Corrigir selecionados", Confirm = "As regras impostas e os atalhos serão corrigidos, com backup. Programas indesejados abrem o próprio desinstalador.", Admin = true, View = b => new Radar("Pronto para procurar"), List = Shield.AdwareList, Run = Shield.AdwareRun },
+                new Tool { Group = "Segurança", Name = "Reputação na nuvem", What = "Consulta programas sem assinatura numa base que reúne mais de 30 antivírus. Só a impressão digital do arquivo é enviada, nunca o arquivo. Serviço da Team Cymru, gratuito para uso não comercial.", Button = "Isolar selecionados", Confirm = "O que inicia sozinho será desligado e os arquivos irão para a quarentena do NetGrid, de onde podem voltar.", Admin = true, View = b => new Radar("Pronto para consultar"), List = Shield.Reputation, Run = Shield.ReputationRun },
+                new Tool { Group = "Segurança", Name = "Exame antivírus", What = "Usa o Microsoft Defender, que já vem no Windows e reconhece vírus, trojans, spyware e sequestradores de dados. O que ele confirmar vai para a quarentena, de onde pode ser recuperado.", Button = "Iniciar exame", Admin = true, Auto = true, Status = Threats.Protection, View = b => new Radar("Pronto para examinar"), List = Threats.ScanOptions, Run = Threats.Scan },
+                new Tool { Group = "Segurança", Name = "Exame contra rootkits", What = "Reinicia o computador e examina o disco antes de o Windows carregar, quando um rootkit não consegue se esconder. É o Microsoft Defender Offline e leva cerca de 15 minutos.", Button = "Reiniciar e examinar", Confirm = "O computador reinicia em instantes. Salve os trabalhos abertos. Se o disco usa BitLocker, tenha a chave de recuperação à mão.", Admin = true, View = b => new Radar("Exame fora do Windows"), Run = (s, l, c) => Threats.Offline(l) },
+                new Tool { Group = "Segurança", Name = "Segunda opinião", What = "Baixa ferramentas de outros fabricantes direto do site oficial, confere a assinatura digital e abre. Elas usam motores próprios e acham o que o Defender não vê. O exame é feito na janela de cada uma.", Button = "Baixar e abrir", Admin = true, Auto = true, View = b => new Radar("Outro motor, outro olhar"), List = Shield.VendorList, Run = Shield.VendorRun },
+                new Tool { Group = "Segurança", Name = "Blindar o Defender", What = "Liga proteções fortes que o Windows traz desligadas. A configuração atual é guardada e pode voltar.", Button = "Ligar selecionados", Confirm = "As proteções marcadas passam a valer na hora. Se algum programa de confiança for bloqueado, volte aqui e desfaça.", Admin = true, Auto = true, View = b => new ShieldView(() => Shield.Score, "proteções extras ligadas"), List = Shield.HardenList, Run = Shield.HardenRun },
+                new Tool { Group = "Segurança", Name = "Quarentena", What = "Arquivos que o NetGrid isolou. Ficam sem poder ser executados até você decidir. Devolva só o que tiver certeza de que é seguro.", Button = "Devolver selecionados", Confirm = "Os arquivos voltam para o lugar de origem e poderão ser executados.", Admin = true, Auto = true, View = b => new Ring("Isolados"), List = Quarantine.List, Run = Quarantine.Restore },
+                new Tool { Group = "Pendrives e arquivos", Name = "Vacinar pendrive", What = "Impede o início automático: nenhum vírus consegue se instalar no arquivo que o Windows abre sozinho. Vale para o pendrive e para o computador. Não substitui o antivírus: um arquivo infectado ainda pode ser aberto por alguém.", Button = "Aplicar", Admin = true, Auto = true, View = b => new ShieldView(() => Usb.Score, "computador e pendrives vacinados"), List = Usb.VaccineList, Run = Usb.VaccineRun },
+                new Tool { Group = "Pendrives e arquivos", Name = "Limpar pendrive infectado", What = "Para o vírus que esconde as pastas e deixa atalhos no lugar. Isola os arquivos falsos, mostra os verdadeiros de novo e examina tudo.", Button = "Limpar selecionados", Confirm = "Os arquivos suspeitos vão para a quarentena do NetGrid, de onde podem voltar. Seus arquivos não são apagados.", Admin = true, View = b => new Radar("Conecte o pendrive"), List = Usb.CleanList, Run = Usb.CleanRun },
+                new Tool { Group = "Pendrives e arquivos", Name = "Recuperar arquivos", What = "Acha arquivos apagados ou perdidos em pendrives, cartões e discos. Só lê o disco de origem e salva em outro. Quanto antes, melhor.", Button = "Recuperar selecionados", Admin = true, View = b => new RecoverPanel(b), List = Recover.List, Run = Recover.Run },
+                new Tool { Group = "Pendrives e arquivos", Name = "Apagar arquivos sem volta", What = "Sobrescreve os arquivos escolhidos com dados aleatórios, embaralha o nome e apaga, sem passar pela Lixeira. Em HD, a recuperação fica praticamente impossível. Em SSD e pendrive as chances caem muito, mas nenhum programa garante 100%.", Button = "Apagar sem volta", Confirm = "Os arquivos marcados serão destruídos. Não há como desfazer.", Word = "APAGAR", Admin = true, Auto = true, View = b => new ShredPanel(b), List = Usb.ShredList, Run = Usb.ShredRun },
+                new Tool { Group = "Pendrives e arquivos", Name = "Apagar pendrive sem volta", What = "Grava dados aleatórios em todo o pendrive, confere e formata. Ninguém recupera depois com programas comuns. Memória flash guarda uma reserva que nenhum programa alcança: para dados muito sensíveis, destrua o pendrive.", Button = "Apagar tudo", Confirm = "TODO o conteúdo do pendrive marcado será destruído. Não há como desfazer.", Word = "APAGAR", Admin = true, Auto = true, View = b => new Ring("Pronto"), List = Usb.WipeList, Run = Usb.WipeRun },
+                new Tool { Group = "Pendrives e arquivos", Name = "Apagar rastros no espaço livre", What = "Opção mais leve: sobrescreve só o espaço livre, para que arquivos já apagados não possam ser recuperados. Os arquivos atuais ficam intactos. Vale para HD mecânico e pendrive; em SSD fica bloqueado.", Button = "Sobrescrever espaço livre", Confirm = "Arquivos já apagados deixarão de ser recuperáveis. Recupere antes o que fizer falta. Pode levar horas em discos grandes.", Admin = true, Auto = true, View = b => new Ring("Pronto"), List = Usb.FreeList, Run = Usb.FreeRun },
+                new Tool { Group = "Atualizações", Name = "Atualizar programas", What = "Procura versões novas dos programas instalados, usando o winget da Microsoft.", Button = "Atualizar selecionados", Confirm = "Os programas selecionados serão atualizados e as licenças deles aceitas em nome do cliente. Salve os trabalhos abertos: alguns programas podem fechar.", View = b => new Ring("Pronto"), List = WingetList, Run = WingetRun },
+                new Tool { Group = "Atualizações", Name = "Atualizar drivers", What = "Procura drivers homologados no Windows Update. Sites de terceiros não são usados.", Button = "Instalar selecionados", Confirm = "A tela pode piscar e a rede pode cair por instantes. Crie um ponto de restauração antes.", Admin = true, View = b => new Ring("Pronto"), List = DriverList, Run = DriverRun },
+                new Tool { Group = "Rede", Name = "Limpar cache de DNS", What = "Resolve sites que não abrem depois de mudarem de endereço.", Button = "Limpar cache", View = b => new NetView { Mid = "Servidor DNS", Query = ViewData.DnsCount }, Run = (s, l, c) => Cmd(S("ipconfig.exe"), "/flushdns", l, c) },
+                new Tool { Group = "Rede", Name = "Renovar endereço IP", What = "Pede um novo endereço ao roteador.", Button = "Renovar IP", Confirm = "A conexão cai por alguns segundos.", Admin = true, View = b => new NetView { Query = ViewData.IpInfo }, Run = (s, l, c) => { Util.Run(S("ipconfig.exe"), "/release", 30000); Cmd(S("ipconfig.exe"), "/renew", l, c); } },
+                new Tool { Group = "Rede", Name = "Restaurar ajuste automático do TCP", What = "Devolve ao padrão a janela de recepção do Windows, que alguns “otimizadores” desativam.", Button = "Restaurar", Admin = true, View = b => new NetView { Query = ViewData.TcpInfo }, Run = (s, l, c) => Cmd(S("netsh.exe"), "interface tcp set global autotuninglevel=normal", l, c) },
+                new Tool { Group = "Rede", Name = "Redefinir a rede", What = "Restaura Winsock e TCP/IP ao estado original. Use quando nada mais resolver.", Button = "Redefinir rede", Confirm = "IP fixo, se houver, será perdido, e algumas VPNs precisarão ser reinstaladas. Anote as configurações. É preciso reiniciar depois.", Admin = true, View = b => new NetView { Query = ViewData.IpInfo }, Run = (s, l, c) => { Cmd(S("netsh.exe"), "winsock reset", l, c); try { Cmd(S("netsh.exe"), "int ip reset", l, c); } catch (OperationCanceledException) { throw; } catch (Exception e) { l("O TCP/IP retornou um aviso, comum neste comando: " + e.Message); } l("Reinicie o computador para concluir."); } },
+                new Tool { Group = "Windows", Name = "Criar ponto de restauração", What = "Permite voltar atrás se uma atualização ou driver causar problema. O Windows aceita um a cada 24 horas.", Button = "Criar ponto", Admin = true, View = b => new TimelineView(ViewData.RestorePoints, "Nenhum ponto de restauração guardado."), Run = (s, l, c) => { Cmd(S(@"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -Command \"$ErrorActionPreference='Stop'; $w=$null; Checkpoint-Computer -Description 'NetGrid' -RestorePointType MODIFY_SETTINGS -WarningVariable w -WarningAction SilentlyContinue; if($w){ $w; exit 1 }\"", l, c); l("Ponto de restauração criado."); } },
+                new Tool { Group = "Windows", Name = "Reparar arquivos do Windows", What = "Confere e corrige arquivos do sistema com DISM e SFC. Pode levar de 10 a 40 minutos.", Button = "Iniciar reparo", Admin = true, View = b => new Ring("Pronto"), Run = (s, l, c) => { Cmd(S("dism.exe"), "/Online /Cleanup-Image /RestoreHealth", l, c); Cmd(S("sfc.exe"), "/scannow", l, c, Encoding.Unicode); } },
+                new Tool { Group = "Windows", Name = "Reparar o registro", What = "Corrige entradas que apontam para programas que não existem mais e associações quebradas. Na dúvida, a entrada fica como está. Um backup é gravado e conferido antes de qualquer mudança. Isso elimina erros; não deixa o computador mais rápido.", Button = "Corrigir selecionados", Confirm = "As entradas selecionadas serão corrigidas depois de um backup automático. Para desfazer, use Restaurar backup do registro.", Link = "Restaurar backup do registro", Admin = true, View = b => new LiveDonut(null), Chart = ViewData.Groups, List = (l, c) => RegFix.Find(l, c), Run = RegFix.Run },
+                new Tool { Group = "Windows", Name = "Restaurar backup do registro", What = "Desfaz os reparos do NetGrid, devolvendo as entradas ao que eram. Os backups ficam neste computador, em ProgramData\\NetGrid\\Registro.", Button = "Restaurar selecionados", Confirm = "As entradas guardadas no backup voltarão ao registro, substituindo as atuais.", Admin = true, Auto = true, View = b => new TimelineView(ViewData.RegBackups, "Nenhum backup ainda. O primeiro é criado ao reparar o registro."), List = RegFix.Backups, Run = RegFix.Restore },
             };
         }
     }

@@ -29,10 +29,10 @@ Diagnóstico de rede portátil para Windows, com Wireshark incluído e nada para
 ## Comece em 3 passos
 
 1. **Baixe** o [`NetGrid-portatil.zip`](https://github.com/fcordeiro/netgrid/releases/latest) e extraia a pasta inteira, no computador ou em um pendrive.
-2. **Abra** o `NetGrid.exe` e clique em **Reabrir como administrador**. Sem isso, a análise de pacotes não roda; o restante do diagnóstico funciona.
+2. **Abra** o `NetGrid.exe` e clique em **Sim** quando o Windows pedir permissão de administrador. Se clicar em **Não**, ele abre em modo limitado, sem a análise de pacotes e sem parte da manutenção.
 3. **Clique** em **Iniciar diagnóstico** e espere cerca de um minuto.
 
-O relatório abre na tela e uma cópia em HTML fica na pasta `Relatorios`, pronta para enviar.
+O relatório abre na tela e uma cópia em HTML fica na pasta `Relatorios`, pronta para enviar. Para ter um PDF, clique em **Salvar em PDF**: há uma versão para o cliente e outra completa, com os detalhes técnicos. O nome do técnico fica salvo para as próximas vezes.
 
 > [!NOTE]
 > O Windows pode avisar que o fornecedor é desconhecido, porque o programa não tem assinatura digital. Confira se você baixou desta página, clique em **Mais informações** e depois em **Executar assim mesmo**.
@@ -77,12 +77,46 @@ A causa das retransmissões é uma dedução a partir das medições, por isso o
 
 ## Manutenção do computador
 
-- **Limpeza:** memória, arquivos temporários e limpeza profunda do Windows.
-- **Discos:** otimização ou desfragmentação, conforme o tipo, TRIM e verificação de erros.
+- **Limpeza:** memória, com um gráfico ao vivo de quem a ocupa, arquivos temporários e limpeza profunda do Windows.
+- **Discos:** o que ocupa o espaço, mapa de fragmentação, otimização conforme o tipo, TRIM e verificação de erros.
+- **Segurança:** inspeção de ameaças, adware e navegadores, reputação na nuvem, Microsoft Defender, rootkits, segunda opinião de outros fabricantes, blindagem do Defender e quarentena.
+- **Pendrives e arquivos:** vacina contra início automático, limpeza de pendrive infectado, recuperação de arquivos e apagamento sem volta.
 - **Atualizações:** programas, pelo winget, e drivers, pelo Windows Update.
-- **Reparos:** DNS, endereço IP, ajustes de rede e arquivos do Windows.
+- **Reparos:** DNS, endereço IP, ajustes de rede, arquivos do Windows e registro, com backup automático e restauração.
 
 Nada é executado sem um clique seu. Na limpeza de temporários, pastas que contêm documentos, projetos ou mídia ficam separadas e **desmarcadas**.
+
+### Como a busca de ameaças funciona
+
+A **Inspeção de ameaças** procura rastros nos lugares onde trojans, rootkits e sequestradores de dados se instalam: processos ocultos, inicialização alterada, programas disfarçados, drivers sem assinatura e avisos de resgate. Ela aponta **indícios, não prova**, e nunca apaga arquivos. Quem reconhece e remove malware é o **Microsoft Defender**, acionado pelo próprio NetGrid. Nenhuma ferramenta garante que um computador está limpo.
+
+### Além do Microsoft Defender
+
+| Ferramenta | O que acrescenta |
+|---|---|
+| **Adware e navegadores** | Acha buscador e página inicial impostos, extensões forçadas, atalhos alterados e programas indesejados. |
+| **Reputação na nuvem** | Consulta programas sem assinatura no [registro de malware da Team Cymru](https://www.team-cymru.com/mhr), que reúne mais de 30 antivírus. |
+| **Segunda opinião** | Baixa o AdwCleaner (Malwarebytes), o Kaspersky Virus Removal Tool ou o ESET Online Scanner do site oficial, confere a assinatura digital e abre. |
+| **Blindar o Defender** | Liga proteções que vêm desligadas no Windows e guarda a configuração anterior para desfazer. |
+
+As ferramentas da segunda opinião têm licença própria, e o exame é feito na janela delas. O AdwCleaner é gratuito para uso pessoal e para assistências técnicas com até 10 pessoas; outras empresas precisam de uma licença paga.
+
+### Recuperar e apagar arquivos
+
+A recuperação funciona em NTFS, FAT32 e exFAT, só lê o disco de origem e exige outro disco para salvar. A **busca profunda** procura pelo conteúdo em discos formatados ou corrompidos, mas perde os nomes. Em SSD, o TRIM costuma eliminar os dados logo depois de apagados.
+
+| Para apagar sem volta | O que faz |
+|---|---|
+| **Arquivos** | Sobrescreve os arquivos escolhidos, embaralha o nome e apaga. |
+| **Pendrive** | Sobrescreve a unidade inteira, confere e formata. Discos internos nunca aparecem na lista. |
+| **Espaço livre** | Sobrescreve só o que já foi apagado. Fica bloqueado em SSD, porque gastaria a vida útil sem benefício. |
+
+> [!CAUTION]
+> Em SSD e pendrive, a memória guarda uma reserva que nenhum programa alcança. O apagamento reduz muito a chance de recuperação, mas não a elimina.
+
+### Como o reparo do registro protege o computador
+
+Só entram na lista entradas que apontam para programas que não existem mais e associações quebradas. Na dúvida, a entrada fica como está. Antes de mudar qualquer coisa, o NetGrid grava e confere um backup, que pode ser restaurado com um clique. O reparo elimina erros, mas não deixa o computador mais rápido.
 
 ## Atualizações
 
@@ -92,6 +126,7 @@ Uma vez por semana, ao ser aberto, o NetGrid consulta esta página do GitHub. Se
 
 - O NetGrid não tem telemetria e não envia relatórios a ninguém.
 - Os testes acessam servidores públicos: Cloudflare, CacheFly, Vultr, servidores STUN, DNS públicos e os próprios serviços de jogos.
+- A **Reputação na nuvem**, só quando você a usa, envia à Team Cymru a impressão digital (SHA-1) de programas sem assinatura, por consultas DNS sem criptografia. Os arquivos não saem do computador.
 - A captura guarda só o começo de cada pacote, fica em uma pasta temporária e é apagada ao fechar o programa, a menos que você a salve.
 - O relatório contém dados da rede e do computador. Leia antes de publicar.
 
@@ -131,6 +166,8 @@ O NetGrid é feito em C# com WPF sobre o .NET Framework 4.8, que já faz parte d
 
 # Testes: conclusões e limpeza; depois, análise de capturas com contagem conhecida
 .\tests\logic.ps1
+.\tests\system.ps1   # registro (numa chave de teste) e regras da inspeção
+.\tests\disk.ps1     # recuperação, vacina e apagamento em discos virtuais; pede administrador
 python tests\run.py
 
 # Gera os dois arquivos de uma versão
@@ -141,6 +178,7 @@ python tests\run.py
 |---|---|
 | `src` | Código, interface e lista de jogos |
 | `tests` | Testes e gerador de capturas |
+| `tools` | Programa que compõe a trilha original da tela Sobre |
 | `docs` | Imagens e relatório fictício |
 
 Para publicar uma versão, mude `Version` em `src/App.cs`, gere os arquivos e anexe os dois a uma versão do GitHub com a etiqueta `vX.Y.Z`.

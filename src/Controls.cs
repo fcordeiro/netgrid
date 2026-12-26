@@ -55,7 +55,7 @@ namespace NetGrid
             var t = Pal.T(Big, r * (Big.Length > 5 ? .19 : .3), Pal.Tx, Pal.Disp, FontWeights.Light, this); var s = Pal.T(Small, Math.Max(13, r * .075), Pal.Mut, new FontFamily("Segoe UI"), FontWeights.Normal, this, ri * 1.5);
             double h = t.Height + (Small == "" ? 0 : s.Height + 2), y = c.Y - h / 2; d.DrawText(t, new Point(c.X, y)); if (Small != "") d.DrawText(s, new Point(c.X - ri * .75, y + t.Height + 2));
         }
-        static Geometry Arc(Point c, double r, double a0, double a1) { Func<double, Point> p = a => new Point(c.X + r * Math.Cos(a * Math.PI / 180), c.Y + r * Math.Sin(a * Math.PI / 180)); var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(p(a0), false, false); x.ArcTo(p(a1), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false); } g.Freeze(); return g; }
+        internal static Geometry Arc(Point c, double r, double a0, double a1) { Func<double, Point> p = a => new Point(c.X + r * Math.Cos(a * Math.PI / 180), c.Y + r * Math.Sin(a * Math.PI / 180)); var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(p(a0), false, false); x.ArcTo(p(a1), new Size(r, r), 0, a1 - a0 > 180, SweepDirection.Clockwise, true, false); } g.Freeze(); return g; }
     }
 
     /// <summary>A Grade em perspectiva, com duas light cycles deixando rastro. Congela durante a medição para não consumir CPU.</summary>

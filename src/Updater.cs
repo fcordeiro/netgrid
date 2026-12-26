@@ -21,16 +21,10 @@ namespace NetGrid
         static string Exe { get { return Process.GetCurrentProcess().MainModule.FileName; } }
         static string OldExe { get { return Path.Combine(Util.BaseDir, "NetGrid.anterior.exe"); } }
 
-        static string StateFile(bool write)
-        {
-            string near = Path.Combine(Util.BaseDir, "netgrid.config.json"), far = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetGrid", "netgrid.config.json");
-            if (!write) return File.Exists(near) ? near : far;
-            try { using (File.Open(near, FileMode.OpenOrCreate, FileAccess.Write)) { } return near; } catch { Directory.CreateDirectory(Path.GetDirectoryName(far)); return far; }
-        }
         public static DateTime? LastCheck
         {
-            get { try { return DateTime.Parse((string)new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(StateFile(false)))["ultimaBusca"], null, System.Globalization.DateTimeStyles.RoundtripKind); } catch { return null; } }
-            private set { try { File.WriteAllText(StateFile(true), new JavaScriptSerializer().Serialize(new { ultimaBusca = value.Value.ToString("o") })); } catch { } }
+            get { DateTime d; return DateTime.TryParse(Config.Get("ultimaBusca"), null, System.Globalization.DateTimeStyles.RoundtripKind, out d) ? d : (DateTime?)null; }
+            private set { Config.Set("ultimaBusca", value.Value.ToString("o")); }
         }
         /// <summary>Data no futuro (relógio errado do cliente) também conta como vencida.</summary>
         public static bool Due { get { var l = LastCheck; return l == null || DateTime.UtcNow - l.Value >= TimeSpan.FromDays(7) || l.Value > DateTime.UtcNow.AddHours(1); } }

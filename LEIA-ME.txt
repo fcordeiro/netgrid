@@ -1,11 +1,14 @@
-﻿NETGRID 1.0 - diagnóstico de rede portátil
+﻿NETGRID 1.1 - diagnóstico de rede portátil
 
 COMO USAR
 1. Extraia a pasta inteira (pendrive ou Área de Trabalho). Não rode de dentro do zip.
-2. Abra NetGrid.exe e clique em "Reabrir como administrador".
-   Sem administrador, a análise de pacotes não roda; o restante funciona.
+2. Abra NetGrid.exe e clique em "Sim" quando o Windows pedir permissão.
+   Se clicar em "Não", ele abre em modo limitado, sem a análise de pacotes
+   e sem parte da manutenção.
 3. Clique em "Iniciar diagnóstico". Leva cerca de um minuto.
 4. O relatório para o cliente é salvo em "Relatorios", ao lado do programa.
+   Para enviar em PDF, use "Salvar em PDF" na tela do relatório.
+   O nome do técnico fica salvo para as próximas vezes.
 
 REQUISITOS
 Windows 11 ou Windows 10 versão 2004 ou mais nova, 64 bits. Nada é instalado.
@@ -21,6 +24,20 @@ BOM SABER
 
 - Uma vez por semana, ao abrir, o programa consulta o GitHub para saber se há
   versão nova. Só instala se você clicar. Busca manual: menu "Sobre".
+
+- A "Inspeção de ameaças" mostra indícios, não prova, e não apaga arquivos.
+  Quem remove malware é o Microsoft Defender, em "Exame antivírus".
+- A "Segunda opinião" baixa ferramentas de outros fabricantes. Leia os termos
+  na janela delas: o AdwCleaner exige licença paga em empresas, exceto em
+  assistência técnica com até 10 pessoas.
+- A "Reputação na nuvem" envia só a impressão digital dos arquivos, nunca os
+  arquivos. O serviço é para uso não comercial.
+- Perdeu arquivos? Pare de usar o disco e recupere para OUTRO disco.
+- "Apagar sem volta" não pode ser desfeito. Em SSD e pendrive a chance de
+  recuperação cai muito, mas nenhum programa garante 100%.
+- O reparo do registro sempre grava um backup antes. Para desfazer, use
+  "Restaurar backup do registro", em Manutenção.
+- A música da tela Sobre é original e pode ser desligada ali mesmo.
 
 LICENÇAS
 NetGrid: (c) 2026 Fernando J. Cordeiro. PolyForm Noncommercial 1.0.0: uso,

@@ -22,7 +22,7 @@ namespace NetGrid
 {
     public static class App
     {
-        public const string Version = "1.0.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
+        public const string Version = "1.1.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
         static JavaScriptSerializer Js { get { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; } }
         public static void SaveJson(object o, string path) { File.WriteAllText(path, Js.Serialize(o)); }
         public static Report LoadReport(string path) { return Js.Deserialize<Report>(File.ReadAllText(path)); }
@@ -31,7 +31,10 @@ namespace NetGrid
             --scan saida.json                    diagnóstico completo sem interface
             --analyze captura saida.json ip      analisa uma captura existente
             --list-tools saida.txt               lista o que a manutenção encontraria, sem alterar nada
+            --map saida.txt [letra]              resume o mapa do disco (administrador)
             --shots pasta [relatorio.json]       salva imagens das telas
+            --pdf relatorio.json saida.pdf [completo]   gera o PDF de um relatório salvo
+            --tools pasta ["Nome;!Nome"]         fotografa as ferramentas de manutenção; só executa as marcadas com !
             --auto pasta                         roda o diagnóstico na interface e salva tudo   */
         [STAThread]
         public static int Main(string[] a)
@@ -50,11 +53,24 @@ namespace NetGrid
                     string src = Path.GetFullPath(a[1]), dst = Path.GetFullPath(a[2]), tmp = Path.Combine(Util.Session, "n.pcap"); var c = new CaptureStats(); var n = PcapNormalizer.Run(src, tmp); c.Converted = n.Converted; c.Duplicates = n.Duplicates; c.Undecoded = n.Undecoded;
                     Tshark.Analyze(tmp, c, new HashSet<string>(a[3].Split(',')), new Dictionary<int, string>(), new List<Tuple<double, double>>(), new Dictionary<string, string>(), CancellationToken.None); SaveJson(c, dst); return 0;
                 }
+                if (a.Length >= 3 && a[0] == "--pdf")
+                {
+                    var r = LoadReport(Path.GetFullPath(a[1])); Diagnosis.Build(r); r.Findings.Sort((x, y) => y.Severity.CompareTo(x.Severity)); ReportPdf.Save(r, Path.GetFullPath(a[2]), a.Length > 3 && a[3] == "completo"); return 0;
+                }
+                if (a.Length >= 2 && a[0] == "--map")
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); var m = DiskMap.Read(a.Length > 2 ? a[2] : "C", CancellationToken.None); File.WriteAllText(Path.GetFullPath(a[1]), m.Summary + " " + sw.ElapsedMilliseconds + " ms"); return 0;
+                }
                 if (a.Length >= 2 && a[0] == "--list-tools")
                 {
                     var o = new List<string>(); foreach (var t in Maintenance.Tools()) { o.Add("== " + t.Name + (t.Status != null ? " | " + t.Status() : "")); if (t.List == null) continue; try { foreach (var i in t.List(x => { }, CancellationToken.None)) o.Add("  " + (i.Checked ? "[x] " : "[ ] ") + i.Name + " {" + i.Key + "} " + i.Detail); } catch (Exception e) { o.Add("  erro: " + e.Message); } }
                     File.WriteAllLines(Path.GetFullPath(a[1]), o); return 0;
                 }
+                // Pede administrador logo ao abrir. Não fica no manifesto por dois motivos: quem recusa ainda usa o modo limitado,
+                // e a versão 1.0.0 não conseguiria reabrir, ao se atualizar, um programa que exige elevação.
+                // "--elevado" marca que o pedido já foi feito, para nunca repetir em computadores com o UAC desligado.
+                bool asked = a.Contains("--elevado"); a = a.Where(x => x != "--elevado").ToArray();
+                if (!asked && (a.Length == 0 || a[0] == "--atualizado") && !Util.IsAdmin && Util.RestartAsAdmin(a)) return 0;
                 if (a.Length == 0 || a[0] == "--atualizado") ThreadPool.QueueUserWorkItem(_ => Updater.RemoveOld());
                 return Ui.Start(a);
             }
