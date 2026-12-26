@@ -90,7 +90,7 @@ namespace NetGrid
                 if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir, s); continue; } if (!Trusted(dir)) throw new Exception("a pasta de backup " + dir + " foi criada por outro programa. Remova-a e tente de novo; nada foi alterado"); Directory.SetAccessControl(dir, s);
             }
         }
-        static bool Trusted(string path) { try { if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false; var o = (SecurityIdentifier)(Directory.Exists(path) ? (FileSystemSecurity)Directory.GetAccessControl(path) : File.GetAccessControl(path)).GetOwner(typeof(SecurityIdentifier)); return o.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || o.IsWellKnown(WellKnownSidType.LocalSystemSid); } catch { return false; } }
+        internal static bool Trusted(string path) { try { if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false; var o = (SecurityIdentifier)(Directory.Exists(path) ? (FileSystemSecurity)Directory.GetAccessControl(path) : File.GetAccessControl(path)).GetOwner(typeof(SecurityIdentifier)); return o.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || o.IsWellKnown(WellKnownSidType.LocalSystemSid); } catch { return false; } }
 
         static string Q(string s) { return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
         static string Raw(RegistryKey k, string name)

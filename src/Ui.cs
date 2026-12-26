@@ -32,8 +32,13 @@ namespace NetGrid
     public class MainWindow : Window
     {
         readonly Grid root, pages; readonly Dictionary<string, RadioButton> nav = new Dictionary<string, RadioButton>(); readonly Dictionary<string, FrameworkElement> page = new Dictionary<string, FrameworkElement>();
-        static readonly string[] Names = { "Diagnóstico", "Relatório", "Jogos e portas", "Computador", "Manutenção", "Sobre" };
-        Report report; CancellationTokenSource scan, work; bool showAdvanced;
+        static readonly string[] Names = { "Diagnóstico", "Relatório", "Jogos e portas", "Computador", "Desempenho", "Segurança", "Manutenção", "Ferramentas", "Sobre" };
+        static readonly string Icons = "\uE9D9\uE9F9\uE7FC\uE977\uEC4A\uEA18\uE90F\uEC7A\uE946"; // Segoe MDL2 Assets, na ordem de Names
+        /// <summary>Item do menu: ícone e nome herdam a cor do botão.</summary>
+        static object NavLabel(int i, string text) { var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 0, 0, 0) }; p.Children.Add(new TextBlock { Text = Icons[i].ToString(), FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Width = 30, VerticalAlignment = VerticalAlignment.Center }); p.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }); return p; }
+        static void NavTag(RadioButton b, int i, string text) { b.Content = NavLabel(i, text); System.Windows.Automation.AutomationProperties.SetName(b, text); }
+        void NavTools(bool on, string except = null) { foreach (var n in Tool.Pages) if (n != except) nav[n].IsEnabled = on; }
+        Report report; CancellationTokenSource scan, work; bool showAdvanced; Button advBtn;
         T F<T>(string n) where T : class { return root.FindName(n) as T; }
 
         public MainWindow(string[] a)
@@ -47,20 +52,20 @@ namespace NetGrid
             foreach (var n in new[] { "BtnClose", "BtnMax", "BtnMin" }) WindowChrome.SetIsHitTestVisibleInChrome(F<Button>(n), true);
             F<Button>("BtnClose").Click += (s, e) => Close(); F<Button>("BtnMin").Click += (s, e) => WindowState = WindowState.Minimized; F<Button>("BtnMax").Click += (s, e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
             StateChanged += (s, e) => root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
-            foreach (var n in Names) { string k = n; var b = new RadioButton { Content = n, GroupName = "nav" }; b.Checked += (s, e) => Show(k); nav[n] = b; F<StackPanel>("Nav").Children.Add(b); }
+            foreach (var n in Names) { string k = n; var b = new RadioButton { GroupName = "nav" }; NavTag(b, Array.IndexOf(Names, n), n); b.Checked += (s, e) => Show(k); nav[n] = b; F<StackPanel>("Nav").Children.Add(b); }
             F<TextBlock>("AdminText").Text = "Versão " + App.Version + "\n" + (Util.IsAdmin ? "Modo administrador" : "Modo limitado");
-            page["Diagnóstico"] = ScanPage(); page["Manutenção"] = ToolsPage(); page["Sobre"] = AboutPage(); RefreshReport(); nav["Diagnóstico"].IsChecked = true;
+            page["Diagnóstico"] = ScanPage(); foreach (var n in Tool.Pages) page[n] = ToolsPage(n); page["Sobre"] = AboutPage(); RefreshReport(); nav["Diagnóstico"].IsChecked = true;
             // Só no uso normal: as execuções automáticas não leem nem alteram o nome salvo.
             interactive = a.Length == 0 || a[0] == "--atualizado"; if (interactive) { tech.Text = Config.Get("tecnico") ?? ""; tech.LostFocus += (s, e) => SaveTech(); Closed += (s, e) => { SaveTech(); Music.Close(); }; }
             if (interactive) Loaded += (s, e) => { if (a.Length > 0) updText.Text = "Atualizado para a versão " + App.Version + "."; else if (Updater.Due) FindUpdate(false); };
-            Closing += (s, e) => { if (work != null && MessageBox.Show(this, "Uma tarefa de manutenção está em andamento. Interromper e sair?", "NetGrid", MessageBoxButton.YesNo) != MessageBoxResult.Yes) { e.Cancel = true; return; } if (work != null) work.Cancel(); if (scan != null) { e.Cancel = true; closing = true; scan.Cancel(); } };
+            Closing += (s, e) => { if (work != null && MessageBox.Show(this, "Uma tarefa está em andamento. Interromper e sair?", "NetGrid", MessageBoxButton.YesNo) != MessageBoxResult.Yes) { e.Cancel = true; return; } if (work != null) work.Cancel(); if (scan != null) { e.Cancel = true; closing = true; scan.Cancel(); } };
         }
         bool closing;
-        void Show(string n) { pages.Children.Clear(); pages.Children.Add(page[n]); if (n == "Sobre") { scene.Restart(); if (interactive) Music.Play(); } else Music.Stop(); }
+        void Show(string n) { pages.Children.Clear(); pages.Children.Add(page[n]); Tool last; if (shown.TryGetValue(n, out last) && last != active) ShowTool(last); /* as páginas dividem os avisos de andamento: a que aparece reassume */ if (n == "Sobre") { scene.Restart(); if (interactive) Music.Play(); } else Music.Stop(); }
 
         // ---------- blocos ----------
         static TextBlock T(string s, double size = 14.5, Brush b = null, bool disp = false, Thickness m = default(Thickness)) { var t = new TextBlock { Text = s, FontSize = size, Foreground = b ?? Pal.Tx, TextWrapping = TextWrapping.Wrap, Margin = m }; if (disp) t.FontFamily = Pal.Disp; return t; }
-        Button Btn(string s, Action a, bool primary = false) { var b = new Button { Content = s, HorizontalAlignment = HorizontalAlignment.Left }; if (primary) b.Style = (Style)Resources["Primary"]; b.Click += (x, e) => a(); return b; }
+        Button Btn(string s, Action a, bool primary = false) { var b = new Button { Content = s, HorizontalAlignment = HorizontalAlignment.Left }; if (primary) b.Style = (Style)Resources["Primary"]; if (a != null) b.Click += (x, e) => a(); return b; }
         static ScrollViewer Scroll(UIElement c) { return new ScrollViewer { Content = c, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false }; }
         static Border Card(UIElement c, Brush edge) { return new Border { Background = Pal.Panel, BorderBrush = edge, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(20, 14, 20, 16), Margin = new Thickness(0, 0, 0, 12), Child = c }; }
         static TextBlock Rich(string label, string text) { var t = T("", 14.5, null, false, new Thickness(0, 6, 0, 0)); t.Inlines.Add(new System.Windows.Documents.Run(label + " ") { Foreground = Pal.Cy }); t.Inlines.Add(text); return t; }
@@ -94,7 +99,7 @@ namespace NetGrid
 
         async Task RunScan()
         {
-            scan = new CancellationTokenSource(); go.Content = "Cancelar"; nav["Manutenção"].IsEnabled = false; floor.Active = false; disc.Busy = true; disc.Core = Pal.CCy; disc.Big = "0%"; disc.Small = "";
+            scan = new CancellationTokenSource(); go.Content = "Cancelar"; NavTools(false); floor.Active = false; disc.Busy = true; disc.Core = Pal.CCy; disc.Big = "0%"; disc.Small = "";
             for (int i = 0; i < 8; i++) { disc.States[i] = StageState.Waiting; disc.Tint[i] = null; stageMsg[i].Text = ""; stageName[i].Foreground = Pal.Mut; }
             var e = new ScanEngine(); e.OnStage = (i, s, m) => Dispatcher.BeginInvoke(new Action(() => { if (scan == null) return; disc.States[i] = s; stageMsg[i].Text = m; stageMsg[i].Foreground = s == StageState.Skipped ? Pal.Mut : Pal.Tx; stageName[i].Foreground = s == StageState.Skipped ? Pal.Mut : Pal.Cy; int d = disc.States.Count(x => x == StageState.Done || x == StageState.Skipped); disc.Big = d * 100 / 8 + "%"; if (s == StageState.Running && i != 7 || i == 7 && d == 7) disc.Small = ScanEngine.Stages[i]; disc.InvalidateVisual(); }));
             string cn = client.Text.Trim(), tn = tech.Text.Trim(); SaveTech(); var ct = scan.Token;
@@ -105,7 +110,7 @@ namespace NetGrid
             }
             catch (OperationCanceledException) { disc.Big = "Cancelado"; disc.Small = ""; }
             catch (Exception x) { disc.Big = "Falhou"; disc.Small = x.Message; }
-            finally { scan.Dispose(); scan = null; go.Content = "Repetir diagnóstico"; go.IsEnabled = true; nav["Manutenção"].IsEnabled = true; floor.Active = true; disc.Busy = false; disc.InvalidateVisual(); }
+            finally { scan.Dispose(); scan = null; go.Content = "Repetir diagnóstico"; go.IsEnabled = true; NavTools(true); floor.Active = true; disc.Busy = false; disc.InvalidateVisual(); }
         }
         string lastHtml;
         void Finish(Report r)
@@ -135,7 +140,7 @@ namespace NetGrid
             if (lastHtml != null) ab(Btn("Abrir relatório para o cliente", () => Util.Open(lastHtml))); ab(Btn("Salvar em PDF…", SavePdf)); if (lastPdf != null) ab(Btn("Abrir PDF", () => Util.Open(lastPdf))); ab(Btn("Salvar como…", SaveAs));
             p.Children.Add(new PathView { R = r }); var mt = new UniformGrid { Rows = 1, Margin = new Thickness(0, 18, 0, 26) }; foreach (var m in Technical.Metrics(r)) { var s = new StackPanel(); s.Children.Add(T(m[0], 13, Pal.Mut)); var v = T("", 28, null, true); v.Inlines.Add(m[1]); v.Inlines.Add(new System.Windows.Documents.Run(" " + m[2]) { FontSize = 14, Foreground = Pal.Mut }); s.Children.Add(v); mt.Children.Add(s); } p.Children.Add(mt);
             foreach (var f in r.Findings) { var s = new StackPanel(); s.Children.Add(T(Technical.SevText(f.Severity), 13, Pal.Sv(f.Severity))); s.Children.Add(T(f.Title, 19, null, true, new Thickness(0, 1, 0, 2))); s.Children.Add(T(f.What)); s.Children.Add(Rich("O que isso causa:", f.Effect)); s.Children.Add(Rich("O que fazer:", f.Fix)); if (showAdvanced) { s.Children.Add(T("Confiança " + f.Confidence + (f.Evidence.Count > 0 ? "\n" + string.Join("\n", f.Evidence) : ""), 12.5, Pal.Mut, false, new Thickness(0, 10, 0, 0))); ((TextBlock)s.Children[s.Children.Count - 1]).FontFamily = Pal.Mono; } p.Children.Add(Card(s, Pal.Sv(f.Severity))); }
-            StackPanel adv = null; var tg = Btn(showAdvanced ? "Ocultar detalhes técnicos" : "Avançado: detalhes técnicos", null); tg.Margin = new Thickness(0, 14, 0, 0); tg.Click += (s, e) => { showAdvanced = !showAdvanced; double off = ((ScrollViewer)page["Relatório"]).VerticalOffset; page["Relatório"] = ReportPage(); Show("Relatório"); ((ScrollViewer)page["Relatório"]).ScrollToVerticalOffset(off); }; p.Children.Add(tg);
+            StackPanel adv = null; var tg = Btn(showAdvanced ? "Ocultar detalhes técnicos" : "Avançado: detalhes técnicos", null); tg.Margin = new Thickness(0, 14, 0, 0); tg.Click += (s, e) => { showAdvanced = !showAdvanced; double off = ((ScrollViewer)page["Relatório"]).VerticalOffset; page["Relatório"] = ReportPage(); Show("Relatório"); ((ScrollViewer)page["Relatório"]).ScrollToVerticalOffset(off); }; p.Children.Add(tg); advBtn = tg;
             if (showAdvanced)
             {
                 adv = new StackPanel { Margin = new Thickness(0, 10, 0, 0) }; p.Children.Add(adv);
@@ -172,18 +177,18 @@ namespace NetGrid
         }
 
         // ---------- manutenção ----------
-        StackPanel detail;
-        FrameworkElement ToolsPage()
+        StackPanel detail; Tool active; readonly Dictionary<string, StackPanel> panes = new Dictionary<string, StackPanel>(); readonly Dictionary<string, Tool> shown = new Dictionary<string, Tool>();
+        FrameworkElement ToolsPage(string which)
         {
-            var g = new Grid { Margin = new Thickness(36, 12, 40, 24) }; g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(268) }); g.ColumnDefinitions.Add(new ColumnDefinition()); var left = new StackPanel(); g.Children.Add(Scroll(left)); string grp = null; detail = new StackPanel { Margin = new Thickness(32, 4, 10, 0) }; var sc = Scroll(detail); Grid.SetColumn(sc, 1); g.Children.Add(sc);
-            foreach (var t in Maintenance.Tools()) { if (t.Group != grp) { left.Children.Add(T(t.Group, 13, Pal.Mut, false, new Thickness(0, grp == null ? 2 : 14, 0, 2))); grp = t.Group; } var tool = t; var b = new RadioButton { Content = t.Name, GroupName = "tools", FontSize = 14.5, Height = 34 }; b.Checked += (s, e) => ShowTool(tool); toolBtn[t.Name] = b; left.Children.Add(b); }
+            var g = new Grid { Margin = new Thickness(36, 12, 40, 24) }; g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(268) }); g.ColumnDefinitions.Add(new ColumnDefinition()); var left = new StackPanel(); g.Children.Add(Scroll(left)); string grp = null; var detail = panes[which] = new StackPanel { Margin = new Thickness(32, 4, 10, 0) }; var sc = Scroll(detail); Grid.SetColumn(sc, 1); g.Children.Add(sc);
+            foreach (var t in Maintenance.Tools().Where(x => x.Page == which)) { if (t.Group != grp) { left.Children.Add(T(t.Group, 13, Pal.Mut, false, new Thickness(0, grp == null ? 2 : 14, 0, 2))); grp = t.Group; } var tool = t; var b = new RadioButton { Content = t.Name, GroupName = "tools " + which, FontSize = 14.5, Height = 34 }; b.Checked += (s, e) => ShowTool(tool); toolBtn[t.Name] = b; left.Children.Add(b); }
             detail.Children.Add(T("Escolha uma ferramenta ao lado.", 18, Pal.Mut, true)); return g;
         }
         readonly Dictionary<string, RadioButton> toolBtn = new Dictionary<string, RadioButton>();
 
         void ShowTool(Tool t)
         {
-            detail.Children.Clear(); detail.Children.Add(T(t.Name, 28, null, true)); detail.Children.Add(T(t.What, 15, null, false, new Thickness(0, 4, 0, 14)));
+            detail = panes[t.Page]; active = shown[t.Page] = t; detail.Children.Clear(); detail.Children.Add(T(t.Name, 28, null, true)); detail.Children.Add(T(t.What, 15, null, false, new Thickness(0, 4, 0, 14)));
             viz = null; mainBtn = null; ready = t.Already == null; if (t.View != null && (Util.IsAdmin || !t.Admin || !(t.Name.StartsWith("Otimizar")))) { viz = t.View((s, a) => Btn(s, a)); detail.Children.Add(viz); }
             if (t.Admin && !Util.IsAdmin) { var s = new StackPanel(); s.Children.Add(T("Esta ferramenta precisa de administrador.", 15, Pal.Amb, false, new Thickness(0, 0, 0, 10))); s.Children.Add(Btn("Reabrir como administrador", () => { if (Util.RestartAsAdmin()) Close(); })); detail.Children.Add(Card(s, Pal.Amb)); if (t.Status != null) Status(t); if (viz is IToolView) ((IToolView)viz).Reload(); return; }
             if (t.Status != null) Status(t);
@@ -193,9 +198,9 @@ namespace NetGrid
             Action<string> log = s => Dispatcher.BeginInvoke(new Action(() => { box.Visibility = Visibility.Visible; if (box.LineCount > 600) box.Clear(); box.AppendText((box.Text == "" ? "" : "\n") + s); box.ScrollToEnd(); }));
             Action idle = null; Func<Func<CancellationToken, Task>, Task<bool>> run = async f =>
             {
-                bool good = false; work = new CancellationTokenSource(); beam.Begin(); beam.Visibility = Visibility.Visible; if (viz is IToolView) ((IToolView)viz).Work(true); act.Children.Clear(); act.Children.Add(Btn("Interromper", () => { if (work != null) work.Cancel(); })); foreach (var b in toolBtn.Values) b.IsEnabled = false; list.IsEnabled = false; nav["Diagnóstico"].IsEnabled = false;
+                bool good = false; work = new CancellationTokenSource(); beam.Begin(); beam.Visibility = Visibility.Visible; if (viz is IToolView) ((IToolView)viz).Work(true); act.Children.Clear(); act.Children.Add(Btn("Interromper", () => { if (work != null) work.Cancel(); })); foreach (var b in toolBtn.Values) b.IsEnabled = false; list.IsEnabled = false; nav["Diagnóstico"].IsEnabled = false; NavTools(false, t.Page);
                 try { await f(work.Token); good = true; } catch (OperationCanceledException) { log("Interrompido."); } catch (Exception e) { log("Não foi possível concluir. " + e.Message); }
-                finally { work.Dispose(); work = null; foreach (var b in toolBtn.Values) b.IsEnabled = true; list.IsEnabled = true; nav["Diagnóstico"].IsEnabled = true; beam.Visibility = Visibility.Collapsed; if (viz is IToolView) { ((IToolView)viz).Work(false); } }
+                finally { work.Dispose(); work = null; foreach (var b in toolBtn.Values) b.IsEnabled = true; list.IsEnabled = true; nav["Diagnóstico"].IsEnabled = true; NavTools(true); beam.Visibility = Visibility.Collapsed; if (viz is IToolView) { ((IToolView)viz).Work(false); } }
                 return good;
             };
             Func<Task> scanList = async () =>
@@ -205,11 +210,12 @@ namespace NetGrid
                 idle();
             };
             lastScan = scanList; Maintenance.OnRefresh = () => { if (work == null) { var _ = scanList(); } };
+            Maintenance.OnDo = async f => { if (work != null) return; box.Clear(); await run(ct => Task.Factory.StartNew(() => f(log), TaskCreationOptions.LongRunning)); if (viz is IToolView) ((IToolView)viz).Reload(); idle(); };
             Action link = () => { if (t.Link == null) return; var b = Btn(t.Link, () => toolBtn[t.Link].IsChecked = true); b.VerticalAlignment = VerticalAlignment.Center; b.Margin = new Thickness(18, 0, 0, 0); act.Children.Add(b); };
             idle = () =>
             {
-                act.Children.Clear(); if (t.List != null && items == null) { act.Children.Add(Btn("Procurar", () => { var _ = scanList(); }, true)); link(); return; } if (t.List != null && t.Auto && items.Count == 0) return; if (t.List != null && items.All(i => i.Locked)) { act.Children.Add(Btn("Procurar de novo", () => { var _ = scanList(); })); link(); return; }
-                Action start = async () => { var sel = items == null ? null : items.Where(i => i.Checked).ToList(); bool good = await run(ct => Task.Factory.StartNew(() => t.Run(sel, log, ct), TaskCreationOptions.LongRunning)); if (good) log("Concluído."); if (good && t.Name == "O que ocupa o disco") { var __ = Dispatcher.BeginInvoke(new Action(box.ScrollToHome)); } if (t.Already != null) Status(t, false); if (viz is IToolView) ((IToolView)viz).Reload(); if (viz is ShieldView || t.List == Usb.ShredList || t.List == Usb.WipeList || t.List == Quarantine.List) { /* a ação mudou o que a lista e o gráfico mostram: relê, mantendo as mensagens */ await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); string said = box.Text; await scanList(); await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); box.Text = said + (items == null && box.Text != "" ? "\n" + box.Text : ""); box.Visibility = box.Text == "" ? Visibility.Collapsed : Visibility.Visible; box.ScrollToEnd(); return; } if (t.List != null && !t.Auto) { items = null; list.Children.Clear(); if (viz is LiveDonut) { ((LiveDonut)viz).Hold = false; ((LiveDonut)viz).Reload(); } } idle(); };
+                act.Children.Clear(); if (t.List != null && items == null) { act.Children.Add(Btn(t.Find ?? "Procurar", () => { var _ = scanList(); }, true)); link(); return; } if (t.List != null && t.Auto && items.Count == 0) return; if (t.List != null && items.All(i => i.Locked)) { act.Children.Add(Btn(t.Find == null ? "Procurar de novo" : t.Find + " de novo", () => { var _ = scanList(); })); link(); return; }
+                Action start = async () => { var sel = items == null ? null : items.Where(i => i.Checked).ToList(); bool good = await run(ct => Task.Factory.StartNew(() => t.Run(sel, log, ct), TaskCreationOptions.LongRunning)); if (good) log("Concluído."); if (good && t.Name == "O que ocupa o disco") { var __ = Dispatcher.BeginInvoke(new Action(box.ScrollToHome)); } if (t.Already != null) Status(t, false); if (viz is IToolView) ((IToolView)viz).Reload(); if (viz is ShieldView || t.Refresh || t.List == Usb.ShredList || t.List == Usb.WipeList || t.List == Quarantine.List) { /* a ação mudou o que a lista e o gráfico mostram: relê, mantendo as mensagens */ await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); string said = box.Text; await scanList(); await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); box.Text = said + (items == null && box.Text != "" ? "\n" + box.Text : ""); box.Visibility = box.Text == "" ? Visibility.Collapsed : Visibility.Visible; box.ScrollToEnd(); return; } if (t.List != null && !t.Auto) { items = null; list.Children.Clear(); if (viz is LiveDonut) { ((LiveDonut)viz).Hold = false; ((LiveDonut)viz).Reload(); } } idle(); };
                 mainBtn = Btn(t.Button, () => { if (items != null && !items.Any(i => i.Checked)) { log("Selecione pelo menos um item."); return; } if (t.Confirm == null) { start(); return; } act.Children.Clear(); var s = new StackPanel(); s.Children.Add(T(t.Confirm, 14.5, null, false, new Thickness(0, 0, 0, 12))); var w = new WrapPanel(); var y = Btn(t.Button, start, true); y.Margin = new Thickness(7, 7, 20, 7); w.Children.Add(y); var n = Btn("Voltar", () => idle()); n.VerticalAlignment = VerticalAlignment.Center; w.Children.Add(n); if (t.Word != null) { y.IsEnabled = false; s.Children.Add(T("Para confirmar, digite " + t.Word, 14.5, Pal.Amb)); var k = new TextBox { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, FontSize = 16, Margin = new Thickness(0, 4, 0, 10) }; System.Windows.Automation.AutomationProperties.SetName(k, "Confirmação"); k.TextChanged += (x, e) => y.IsEnabled = k.Text.Trim() == t.Word; s.Children.Add(k); } s.Children.Add(w); act.Children.Add(Card(s, t.Word != null ? Pal.Red : Pal.Amb)); }, true); mainBtn.IsEnabled = ready; if (t.Already != null && already) mainBtn.Content = t.AlreadyText; act.Children.Add(mainBtn); link();
             };
             if (t.Auto) { var _ = scanList(); } else idle();
@@ -238,7 +244,7 @@ namespace NetGrid
         async void FindUpdate(bool manual)
         {
             if (updating) return; updating = true; updBtn.IsEnabled = false; if (manual) updText.Text = "Procurando…";
-            try { update = await Task.Run(() => Updater.Check()); if (update != null) { updText.Text = "A versão " + update.Version + " está disponível (" + Util.Bytes(update.Size) + ")."; updBtn.Content = "Atualizar e reiniciar"; nav["Sobre"].Content = "Sobre  •  versão nova"; } else updText.Text = "Você já tem a versão mais nova (" + App.Version + ")."; }
+            try { update = await Task.Run(() => Updater.Check()); if (update != null) { updText.Text = "A versão " + update.Version + " está disponível (" + Util.Bytes(update.Size) + ")."; updBtn.Content = "Atualizar e reiniciar"; NavTag(nav["Sobre"], Names.Length - 1, "Sobre  •  novo"); } else updText.Text = "Você já tem a versão mais nova (" + App.Version + ")."; }
             catch (Exception e) { if (manual) updText.Text = "Não foi possível procurar: " + e.Message + (e.Message.EndsWith(".") ? "" : ".") + " Confira a internet e tente de novo."; }
             finally { updating = false; updBtn.IsEnabled = true; }
         }
@@ -251,16 +257,17 @@ namespace NetGrid
 
         // ---------- automação de teste ----------
         Func<Task> lastScan;
-        /// <summary>Percorre a Manutenção e fotografa cada ferramenta. Só executa buscas e a análise do disco, que apenas leem.</summary>
+        /// <summary>Percorre os menus de ferramentas e fotografa cada ferramenta. Só executa buscas e a análise do disco, que apenas leem.</summary>
         public async Task Tour(string dir, string only)
         {
-            Directory.CreateDirectory(dir); await Task.Delay(700); nav["Manutenção"].IsChecked = true; int n = 0;
+            Directory.CreateDirectory(dir); await Task.Delay(700); int n = 0;
             foreach (var t in Maintenance.Tools())
             {
-                n++; if (only != null && !only.Split(';').Any(x => x.TrimStart('!') == t.Name)) continue; bool force = only != null && only.Split(';').Contains("!" + t.Name);
-                string f = n.ToString("00") + "-" + t.Name; lastScan = null; toolBtn[t.Name].IsChecked = true; await Task.Delay(2600); while (work != null) await Task.Delay(200); await Task.Delay(t.Name == "Otimizar ou desfragmentar" ? 12000 : 1200); Shot(dir, f);
-                bool find = t.Name == "Limpeza de disco" || t.Name == "Inspeção de ameaças" || t.Name == "Reparar o registro", run = force || t.Name == "O que ocupa o disco"; if (!find && !run || t.Admin && !Util.IsAdmin) continue;
+                n++; if (only != null && !only.Split(';').Any(x => x.TrimStart('!', '+') == t.Name)) continue; bool force = only != null && only.Split(';').Contains("!" + t.Name);
+                string f = n.ToString("00") + "-" + t.Name.Replace("/", "-"); bool apply = only != null && only.Split(';').Contains("+" + t.Name); force |= apply; lastScan = null; nav[t.Page].IsChecked = true; toolBtn[t.Name].IsChecked = true; await Task.Delay(2600); while (work != null) await Task.Delay(200); await Task.Delay(t.Name == "Otimizar ou desfragmentar" ? 12000 : 1200); Shot(dir, f);
+                bool find = t.Name == "Limpeza de disco" || t.Name == "Inspeção de ameaças" || t.Name == "Reparar o registro" || force && t.List != null, run = force && t.List == null || t.Name == "O que ocupa o disco"; if (!find && !run || t.Admin && !Util.IsAdmin) continue;
                 if (find) { var _ = lastScan(); } else mainBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(2500); Shot(dir, f + "-durante"); for (int k = 1; work != null; k++) { await Task.Delay(200); if (force && k % 75 == 0) Shot(dir, f + "-durante-" + k / 75); } await Task.Delay(1800); Shot(dir, f + "-fim");
+                var dp = viz as DnsPanel; if (apply && dp != null) foreach (var b in new[] { "Usar o DNS padrão", "Desfazer a última troca" }) { /* + na frente do nome: troca o DNS e desfaz */ var k = dp.Find(b); if (k == null) throw new InvalidOperationException("Falta o botão " + b); k.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(500); while (work != null) await Task.Delay(200); await Task.Delay(2500); ((ScrollViewer)detail.Parent).ScrollToEnd(); await Task.Delay(300); Shot(dir, f + "-" + b); ((ScrollViewer)detail.Parent).ScrollToHome(); await Task.Delay(300); Shot(dir, f + "-" + b + "-topo"); }
             }
         }
         public async Task Automate(string dir, bool real, string json)
@@ -274,7 +281,7 @@ namespace NetGrid
                 for (int i = 0; i < 8; i++) { disc.States[i] = StageState.Done; stageMsg[i].Text = msg[i]; stageMsg[i].Foreground = Pal.Tx; stageName[i].Foreground = Pal.Cy; } Finish(r); disc.InvalidateVisual(); await wait(300); Shot(dir, "3-fim");
             }
             foreach (var n in new[] { "Relatório", "Jogos e portas", "Computador" }) { nav[n].IsChecked = true; await wait(350); Shot(dir, "4-" + n); }
-            showAdvanced = true; RefreshReport(); nav["Relatório"].IsChecked = true; await wait(300); var sv = page["Relatório"] as ScrollViewer; if (sv != null) { for (int i = 1; i < 5; i++) { sv.ScrollToVerticalOffset(i * 600); await wait(250); Shot(dir, "5-avancado-" + i); } }
+            nav["Relatório"].IsChecked = true; await wait(300); foreach (var on in new[] { true, false, true }) { advBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await wait(300); if (showAdvanced != on) throw new InvalidOperationException("O botão de detalhes técnicos não respondeu."); } var sv = page["Relatório"] as ScrollViewer; if (sv != null) { for (int i = 1; i < 5; i++) { sv.ScrollToVerticalOffset(i * 600); await wait(250); Shot(dir, "5-avancado-" + i); } }
             nav["Sobre"].IsChecked = true; for (int i = 0; i <= 50; i++) { scene.Jump(i * .1); UpdateLayout(); await wait(20); Shot(dir, "sobre-" + i.ToString("00")); }
             nav["Manutenção"].IsChecked = true; toolBtn["Limpeza de disco"].IsChecked = true; await wait(300); Shot(dir, "6-manutencao");
         }

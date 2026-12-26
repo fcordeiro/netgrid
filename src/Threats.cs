@@ -37,7 +37,7 @@ namespace NetGrid
             }
             finally { if (b != IntPtr.Zero) Marshal.FreeHGlobal(b); }
         }
-        static string ImagePath(int pid) { IntPtr h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return null; try { var s = new StringBuilder(1024); int n = s.Capacity; return QueryFullProcessImageName(h, 0, s, ref n) ? s.ToString() : null; } finally { CloseHandle(h); } }
+        internal static string ImagePath(int pid) { IntPtr h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return null; try { var s = new StringBuilder(1024); int n = s.Capacity; return QueryFullProcessImageName(h, 0, s, ref n) ? s.ToString() : null; } finally { CloseHandle(h); } }
         /// <summary>Processo que responde pelo número mas não aparece na lista do sistema: comportamento típico de rootkit.</summary>
         public static List<int> Hidden(CancellationToken ct)
         {
@@ -46,8 +46,8 @@ namespace NetGrid
         }
 
         // ---------- assinaturas digitais ----------
-        class Sig { public string Status, Who; }
-        static Dictionary<string, Sig> Signatures(IEnumerable<string> files, CancellationToken ct)
+        internal class Sig { public string Status, Who; }
+        internal static Dictionary<string, Sig> Signatures(IEnumerable<string> files, CancellationToken ct)
         {
             var res = new Dictionary<string, Sig>(StringComparer.OrdinalIgnoreCase); var all = files.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); int parts = Math.Min(4, all.Count / 40 + 1), done = 0; if (all.Count == 0) return res;
             System.Threading.Tasks.Parallel.For(0, parts, k =>
@@ -62,8 +62,8 @@ namespace NetGrid
         // ---------- inspeção ----------
         public class Entry { public string Where, Name, Cmd, File; public List<RegChange> Undo; public string Task; public bool Driver; }
         static readonly string Win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        static bool InWin(string p) { return p.StartsWith(Win + "\\", StringComparison.OrdinalIgnoreCase); }
-        static bool Loose(string p) { string s = p.ToLowerInvariant(); return s.Contains(@"\appdata\") || s.Contains(@"\temp\") || s.Contains(@"\users\public\") || s.Contains(@"\$recycle.bin\") || s.Contains(@"\downloads\") || Regex.IsMatch(s, @"^[a-z]:\\(programdata\\)?[^\\]+$") || s.Contains(@"\perflogs\"); }
+        internal static bool InWin(string p) { return p.StartsWith(Win + "\\", StringComparison.OrdinalIgnoreCase); }
+        internal static bool Loose(string p) { string s = p.ToLowerInvariant(); return s.Contains(@"\appdata\") || s.Contains(@"\temp\") || s.Contains(@"\users\public\") || s.Contains(@"\$recycle.bin\") || s.Contains(@"\downloads\") || Regex.IsMatch(s, @"^[a-z]:\\(programdata\\)?[^\\]+$") || s.Contains(@"\perflogs\"); }
         static readonly string[] Core = "svchost.exe lsass.exe csrss.exe winlogon.exe services.exe smss.exe wininit.exe spoolsv.exe taskhostw.exe dwm.exe conhost.exe dllhost.exe runtimebroker.exe lsm.exe sihost.exe".Split(' ');
         /// <summary>Comandos que escondem código ou baixam e executam algo da internet.</summary>
         public static bool BadCommand(string c)
@@ -83,12 +83,12 @@ namespace NetGrid
         /// <summary>Programa que hospeda outro (rundll32, wscript…): o que importa é o arquivo passado a ele.</summary>
         static string Inner(string cmd, string exe) { if (exe == null || !Regex.IsMatch(Path.GetFileName(exe), @"^(rundll32|regsvr32|wscript|cscript|mshta|cmd|powershell|pwsh|conhost)\.exe$", RegexOptions.IgnoreCase)) return exe; foreach (Match m in Regex.Matches(Environment.ExpandEnvironmentVariables(cmd), @"[A-Za-z]:\\[^""<>|*?]+?\.(dll|exe|vbs|vbe|js|jse|ps1|bat|cmd|hta|wsf)", RegexOptions.IgnoreCase)) if (!m.Value.Equals(exe, StringComparison.OrdinalIgnoreCase) && File.Exists(m.Value)) return m.Value; return exe; }
 
-        static List<Entry> Entries(CancellationToken ct)
+        internal static List<Entry> Entries(CancellationToken ct, bool programsOnly = false)
         {
             var l = new List<Entry>(); Action<string, string, string, List<RegChange>, string> add = (w, n, c, u, task) => l.Add(new Entry { Where = w, Name = n, Cmd = c, File = Inner(c, Sys(c)), Undo = u, Task = task });
             foreach (var p in RegFix.RunKeys.SelectMany(x => new[] { x, x + "Once" })) using (var k = RegFix.Open(p)) if (k != null) foreach (var n in k.GetValueNames()) add("Abre com o Windows", n, Convert.ToString(k.GetValue(n)), new List<RegChange> { new RegChange { Path = p, Value = n } }, null);
             foreach (var d in new[] { Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup }) try { foreach (var f in Directory.GetFiles(Environment.GetFolderPath(d))) { if (f.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue; string t = f; if (f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) try { dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); dynamic q = sh.CreateShortcut(f); t = "\"" + q.TargetPath + "\" " + q.Arguments; } catch { } else t = "\"" + f + "\""; add("Pasta Inicializar", Path.GetFileName(f), t, null, null); } } catch { }
-            string sv = @"HKLM\SYSTEM\CurrentControlSet\Services"; using (var k = RegFix.Open(sv)) if (k != null) foreach (var n in k.GetSubKeyNames()) using (var s = RegFix.Open(sv + "\\" + n)) { if (s == null) continue; int type = Convert.ToInt32(s.GetValue("Type") ?? 0), start = Convert.ToInt32(s.GetValue("Start") ?? 4); if (start == 4 || type == 0) continue; bool drv = (type & 0xF) != 0; string ip = Convert.ToString(s.GetValue("ImagePath")), f = Sys(ip); if (drv && string.IsNullOrEmpty(ip)) f = Path.Combine(Win, @"System32\drivers\" + n + ".sys"); if (!drv && f != null && f.EndsWith("svchost.exe", StringComparison.OrdinalIgnoreCase)) using (var pk = RegFix.Open(sv + "\\" + n + @"\Parameters")) { string dll = pk == null ? null : pk.GetValue("ServiceDll") as string; if (dll != null && File.Exists(dll)) f = dll; } l.Add(new Entry { Where = drv ? "Driver" : "Serviço", Name = n, Cmd = ip, File = f, Driver = drv }); }
+            if (programsOnly) return l; string sv = @"HKLM\SYSTEM\CurrentControlSet\Services"; using (var k = RegFix.Open(sv)) if (k != null) foreach (var n in k.GetSubKeyNames()) using (var s = RegFix.Open(sv + "\\" + n)) { if (s == null) continue; int type = Convert.ToInt32(s.GetValue("Type") ?? 0), start = Convert.ToInt32(s.GetValue("Start") ?? 4); if (start == 4 || type == 0) continue; bool drv = (type & 0xF) != 0; string ip = Convert.ToString(s.GetValue("ImagePath")), f = Sys(ip); if (drv && string.IsNullOrEmpty(ip)) f = Path.Combine(Win, @"System32\drivers\" + n + ".sys"); if (!drv && f != null && f.EndsWith("svchost.exe", StringComparison.OrdinalIgnoreCase)) using (var pk = RegFix.Open(sv + "\\" + n + @"\Parameters")) { string dll = pk == null ? null : pk.GetValue("ServiceDll") as string; if (dll != null && File.Exists(dll)) f = dll; } l.Add(new Entry { Where = drv ? "Driver" : "Serviço", Name = n, Cmd = ip, File = f, Driver = drv }); }
             string td = Util.Sys("Tasks"); try { foreach (var f in Directory.GetFiles(td, "*", SearchOption.AllDirectories)) { ct.ThrowIfCancellationRequested(); try { var x = new XmlDocument { XmlResolver = null }; x.Load(f); var en = x.SelectSingleNode("//*[local-name()='Settings']/*[local-name()='Enabled']"); if (en != null && en.InnerText == "false") continue; foreach (XmlNode e in x.SelectNodes("//*[local-name()='Exec']")) { var c = e.SelectSingleNode("*[local-name()='Command']"); var a = e.SelectSingleNode("*[local-name()='Arguments']"); if (c != null) add("Tarefa agendada", f.Substring(td.Length + 1), (c.InnerText.Contains(" ") && !c.InnerText.StartsWith("\"") ? "\"" + c.InnerText + "\"" : c.InnerText) + (a == null ? "" : " " + a.InnerText), null, f.Substring(td.Length)); } } catch (XmlException) { } catch (UnauthorizedAccessException) { } } } catch (UnauthorizedAccessException) { }
             return l;
         }

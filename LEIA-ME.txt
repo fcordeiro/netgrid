@@ -1,4 +1,4 @@
-﻿NETGRID 1.1 - diagnóstico de rede portátil
+﻿NETGRID 1.2 - diagnóstico de rede portátil
 
 COMO USAR
 1. Extraia a pasta inteira (pendrive ou Área de Trabalho). Não rode de dentro do zip.
@@ -32,6 +32,14 @@ BOM SABER
   assistência técnica com até 10 pessoas.
 - A "Reputação na nuvem" envia só a impressão digital dos arquivos, nunca os
   arquivos. O serviço é para uso não comercial.
+- "Desempenho" mostra o que deixa o computador lento, telas azuis, saúde dos
+  discos e bateria. O histórico indica coincidências de data, não provas.
+- "Segurança" dá uma nota às proteções do Windows e mostra quem usa a internet
+  e tudo o que inicia sozinho. O que for desligado ali pode ser religado.
+- "Aparelhos na rede", em Ferramentas, lista o que está ligado ao roteador.
+  Use só em redes suas ou com autorização do dono.
+- "Definir DNS", em Ferramentas, compara servidores e troca o do Windows. O
+  padrão é 8.8.8.8 e pode ser o do seu provedor. Dá para desfazer.
 - Perdeu arquivos? Pare de usar o disco e recupere para OUTRO disco.
 - "Apagar sem volta" não pode ser desfeito. Em SSD e pendrive a chance de
   recuperação cai muito, mas nenhum programa garante 100%.

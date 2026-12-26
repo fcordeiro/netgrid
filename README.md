@@ -12,7 +12,7 @@ Diagnóstico de rede portátil para Windows, com Wireshark incluído e nada para
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-ff9d2e?labelColor=02070b&style=for-the-badge)](#requisitos)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-uso%20n%C3%A3o%20comercial-8debff?labelColor=02070b&style=for-the-badge)](LICENSE.md)
 
-[Começar](#comece-em-3-passos) · [Como ler o relatório](#como-ler-o-relatório) · [O que ele testa](#o-que-ele-testa) · [Manutenção](#manutenção-do-computador) · [Dúvidas](#dúvidas-comuns)
+[Começar](#comece-em-3-passos) · [Como ler o relatório](#como-ler-o-relatório) · [O que ele testa](#o-que-ele-testa) · [Desempenho](#desempenho-e-estabilidade) · [Segurança](#segurança) · [Manutenção](#manutenção-do-computador) · [Ferramentas](#ferramentas) · [Dúvidas](#dúvidas-comuns)
 
 </div>
 
@@ -75,16 +75,33 @@ O botão **Avançado** mostra as medições, o grau de confiança de cada conclu
 
 A causa das retransmissões é uma dedução a partir das medições, por isso o relatório informa a confiança.
 
-## Manutenção do computador
+## Desempenho e estabilidade
 
-- **Limpeza:** memória, com um gráfico ao vivo de quem a ocupa, arquivos temporários e limpeza profunda do Windows.
-- **Discos:** o que ocupa o espaço, mapa de fragmentação, otimização conforme o tipo, TRIM e verificação de erros.
-- **Segurança:** inspeção de ameaças, adware e navegadores, reputação na nuvem, Microsoft Defender, rootkits, segunda opinião de outros fabricantes, blindagem do Defender e quarentena.
-- **Pendrives e arquivos:** vacina contra início automático, limpeza de pendrive infectado, recuperação de arquivos e apagamento sem volta.
-- **Atualizações:** programas, pelo winget, e drivers, pelo Windows Update.
-- **Reparos:** DNS, endereço IP, ajustes de rede, arquivos do Windows e registro, com backup automático e restauração.
+| Ferramenta | O que responde |
+|---|---|
+| **O que está pesando agora** | Quem deixa o computador lento neste momento: programa, driver, memória, disco ou calor. |
+| **Programas que atrasam o início** | Quanto cada programa pesa ao entrar no Windows, com opção de desligar e religar. |
+| **Peças abaixo do potencial** | Se memória, tela, SSD ou processador estão configurados para render menos do que podem. |
+| **Travadinhas e estalos de áudio** | Qual driver segura o processador e corta o som. |
+| **Velocidade real do disco** | Se o disco entrega o esperado para o tipo dele. |
+| **Telas azuis e desligamentos** | O que causou as falhas dos últimos 90 dias e o que fazer. |
+| **Saúde dos discos** | Desgaste, temperatura e erros de cada SSD ou HD. |
+| **Bateria e suspensão** | Quanto a bateria perdeu e o que liga o computador sozinho. |
+| **Histórico de problemas** | O que mudou no computador logo antes de cada falha começar. |
 
-Nada é executado sem um clique seu. Na limpeza de temporários, pastas que contêm documentos, projetos ou mídia ficam separadas e **desmarcadas**.
+O histórico mostra coincidências de data. É uma boa pista de onde olhar, não uma prova.
+
+## Segurança
+
+| Ferramenta | O que faz |
+|---|---|
+| **Nota de segurança** | Confere as principais proteções do Windows e liga as que faltam, com opção de desfazer. |
+| **Certificados do Secure Boot** | Mostra se o computador já recebeu os certificados que substituem os de 2011, vencidos em 2026. |
+| **Quem usa a internet** | Lista os programas conectados, com quem falam e quem os assina. Permite bloquear a saída no firewall. |
+| **Drivers vulneráveis** | Compara os drivers com a lista de bloqueio da Microsoft que vem no Windows. |
+| **Tudo o que inicia sozinho** | Reúne programas, serviços, tarefas, drivers e extensões, e permite desligar com volta. |
+
+O mesmo menu traz a busca de vírus e ameaças, explicada a seguir.
 
 ### Como a busca de ameaças funciona
 
@@ -101,6 +118,37 @@ A **Inspeção de ameaças** procura rastros nos lugares onde trojans, rootkits 
 
 As ferramentas da segunda opinião têm licença própria, e o exame é feito na janela delas. O AdwCleaner é gratuito para uso pessoal e para assistências técnicas com até 10 pessoas; outras empresas precisam de uma licença paga.
 
+## Manutenção do computador
+
+- **Limpeza:** memória, com um gráfico ao vivo de quem a ocupa, arquivos temporários e limpeza profunda do Windows.
+- **Discos:** o que ocupa o espaço, mapa de fragmentação, otimização conforme o tipo, TRIM e verificação de erros.
+- **Atualizações:** programas, pelo winget, e drivers, pelo Windows Update.
+- **Windows:** ponto de restauração, reparo dos arquivos do sistema e do registro, com backup automático e restauração.
+
+Nada é executado sem um clique seu. Na limpeza de temporários, pastas que contêm documentos, projetos ou mídia ficam separadas e **desmarcadas**.
+
+### Como o reparo do registro protege o computador
+
+Só entram na lista entradas que apontam para programas que não existem mais e associações quebradas. Na dúvida, a entrada fica como está. Antes de mudar qualquer coisa, o NetGrid grava e confere um backup, que pode ser restaurado com um clique. O reparo elimina erros, mas não deixa o computador mais rápido.
+
+## Ferramentas
+
+- **Rede:** ver os aparelhos ligados à sua rede, definir DNS, limpar o cache de DNS, renovar o endereço IP e restaurar os ajustes de rede.
+- **Pendrives e arquivos:** vacina contra início automático, limpeza de pendrive infectado, recuperação de arquivos e apagamento sem volta.
+
+### Aparelhos na rede
+
+Mostra tudo o que está ligado ao mesmo roteador, com nome e fabricante quando o aparelho os informa. Marque os que você reconhece, e nas próximas buscas só os outros aparecem como novos. Celulares podem sortear outro endereço e voltar como novos. Use só em redes suas ou com autorização do dono.
+
+### Definir DNS
+
+O DNS transforma nomes de sites em endereços. A ferramenta compara, na sua conexão, o DNS atual, o automático da rede, o **padrão do programa** e os públicos Google, Cloudflare, Quad9, OpenDNS, AdGuard e Control D. No fim, recomenda o mais rápido e deixa você escolher: usar o recomendado, manter o atual ou usar o padrão.
+
+- O padrão vem como `8.8.8.8` e pode ser trocado, por exemplo, pelo DNS do seu provedor. Ele fica salvo ao lado do programa e acompanha o pendrive.
+- Se a diferença for imperceptível, a recomendação é manter o atual.
+- Depois da troca, o NetGrid confere se os sites abrem. Se não abrirem, o DNS anterior volta sozinho. Também há um botão para desfazer.
+- A troca vale para este computador. Se o DNS atual usa criptografia (DoH) ou filtro de conteúdo, um aviso aparece antes.
+
 ### Recuperar e apagar arquivos
 
 A recuperação funciona em NTFS, FAT32 e exFAT, só lê o disco de origem e exige outro disco para salvar. A **busca profunda** procura pelo conteúdo em discos formatados ou corrompidos, mas perde os nomes. Em SSD, o TRIM costuma eliminar os dados logo depois de apagados.
@@ -114,10 +162,6 @@ A recuperação funciona em NTFS, FAT32 e exFAT, só lê o disco de origem e exi
 > [!CAUTION]
 > Em SSD e pendrive, a memória guarda uma reserva que nenhum programa alcança. O apagamento reduz muito a chance de recuperação, mas não a elimina.
 
-### Como o reparo do registro protege o computador
-
-Só entram na lista entradas que apontam para programas que não existem mais e associações quebradas. Na dúvida, a entrada fica como está. Antes de mudar qualquer coisa, o NetGrid grava e confere um backup, que pode ser restaurado com um clique. O reparo elimina erros, mas não deixa o computador mais rápido.
-
 ## Atualizações
 
 Uma vez por semana, ao ser aberto, o NetGrid consulta esta página do GitHub. Se houver versão nova, um aviso aparece no menu **Sobre**, e ela só é instalada se você clicar. Ali também fica a **busca manual**. O arquivo baixado é conferido por SHA-256 antes de substituir o programa.
@@ -127,6 +171,7 @@ Uma vez por semana, ao ser aberto, o NetGrid consulta esta página do GitHub. Se
 - O NetGrid não tem telemetria e não envia relatórios a ninguém.
 - Os testes acessam servidores públicos: Cloudflare, CacheFly, Vultr, servidores STUN, DNS públicos e os próprios serviços de jogos.
 - A **Reputação na nuvem**, só quando você a usa, envia à Team Cymru a impressão digital (SHA-1) de programas sem assinatura, por consultas DNS sem criptografia. Os arquivos não saem do computador.
+- **Quem usa a internet** pergunta ao seu DNS o nome dos endereços com que os programas falam. **Aparelhos na rede** só conversa com a rede local.
 - A captura guarda só o começo de cada pacote, fica em uma pasta temporária e é apagada ao fechar o programa, a menos que você a salve.
 - O relatório contém dados da rede e do computador. Leia antes de publicar.
 
@@ -167,6 +212,8 @@ O NetGrid é feito em C# com WPF sobre o .NET Framework 4.8, que já faz parte d
 # Testes: conclusões e limpeza; depois, análise de capturas com contagem conhecida
 .\tests\logic.ps1
 .\tests\system.ps1   # registro (numa chave de teste) e regras da inspeção
+.\tests\ferramentas.ps1   # desempenho, estabilidade, proteção e aparelhos na rede; -Medir testa o desfazer (administrador)
+.\tests\dns.ps1      # escolha do DNS; com -Trocar, troca o deste computador e devolve (administrador)
 .\tests\disk.ps1     # recuperação, vacina e apagamento em discos virtuais; pede administrador
 python tests\run.py
 

@@ -22,7 +22,7 @@ namespace NetGrid
 {
     public static class App
     {
-        public const string Version = "1.1.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
+        public const string Version = "1.2.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
         static JavaScriptSerializer Js { get { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; } }
         public static void SaveJson(object o, string path) { File.WriteAllText(path, Js.Serialize(o)); }
         public static Report LoadReport(string path) { return Js.Deserialize<Report>(File.ReadAllText(path)); }

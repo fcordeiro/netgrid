@@ -106,7 +106,7 @@ namespace NetGrid
     public static class Tshark
     {
         public static string Dir { get { return Path.Combine(Util.BaseDir, "wireshark"); } }
-        static string Exe { get { return Path.Combine(Dir, "tshark.exe"); } }
+        internal static string Exe { get { return Path.Combine(Dir, "tshark.exe"); } }
         public static bool Available { get { return Environment.Is64BitOperatingSystem && File.Exists(Exe); } }
         static Dictionary<string, string> Env { get { return new Dictionary<string, string> { { "WIRESHARK_CONFIG_DIR", Path.Combine(Util.Session, "ws") } }; } }
 
