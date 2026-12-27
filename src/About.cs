@@ -42,8 +42,8 @@ namespace NetGrid
             }
             d.Pop();
 
-            double beam = E(t, 0, 1.1), yl = y + size * 1.42; d.DrawLine(Pal.P(Pal.CCy, .14, 9), new Point(cx - w * .42 * beam, yl), new Point(cx + w * .42 * beam, yl)); d.DrawLine(Pal.P(Pal.CCy, .9, 1.4), new Point(cx - w * .42 * beam, yl), new Point(cx + w * .42 * beam, yl));
-            if (beam < 1) foreach (int s in new[] { -1, 1 }) d.DrawEllipse(Brushes.White, null, new Point(cx + s * w * .42 * beam, yl), 7, 2.4);
+            double half = Math.Min(w * .42, 620), beam = E(t, 0, 1.1), yl = y + size * 1.42; d.DrawLine(Pal.P(Pal.CCy, .14, 9), new Point(cx - half * beam, yl), new Point(cx + half * beam, yl)); d.DrawLine(Pal.P(Pal.CCy, .9, 1.4), new Point(cx - half * beam, yl), new Point(cx + half * beam, yl));
+            if (beam < 1) foreach (int s in new[] { -1, 1 }) d.DrawEllipse(Brushes.White, null, new Point(cx + s * half * beam, yl), 7, 2.4);
         }
     }
 }

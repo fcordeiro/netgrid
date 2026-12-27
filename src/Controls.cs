@@ -24,11 +24,11 @@ namespace NetGrid
 
     public abstract class Animated : FrameworkElement
     {
-        readonly Stopwatch clock = Stopwatch.StartNew(); double last; bool hooked; protected double Time;
+        readonly Stopwatch clock = Stopwatch.StartNew(); double last; bool hooked; protected double Time, Rate = 30; // Rate = quadros por segundo
         public bool Active = true;
         protected Animated() { IsHitTestVisible = false; IsVisibleChanged += (s, e) => Hook(); Loaded += (s, e) => Hook(); Unloaded += (s, e) => { if (hooked) { CompositionTarget.Rendering -= Tick; hooked = false; } }; }
         void Hook() { bool on = IsVisible && Pal.Motion; if (on == hooked) return; if (on) CompositionTarget.Rendering += Tick; else CompositionTarget.Rendering -= Tick; hooked = on; }
-        void Tick(object s, EventArgs e) { double t = clock.Elapsed.TotalSeconds; if (t - last < 1 / 30.0) return; double dt = Math.Min(0.1, t - last); last = t; if (!Active) return; Time += dt; Step(dt); InvalidateVisual(); }
+        void Tick(object s, EventArgs e) { double t = clock.Elapsed.TotalSeconds; if (t - last < 1 / Rate) return; double dt = Math.Min(0.1, t - last); last = t; if (!Active) return; Time += dt; Step(dt); InvalidateVisual(); }
         protected virtual void Step(double dt) { }
     }
 

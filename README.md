@@ -130,12 +130,32 @@ As ferramentas da segunda opinião têm licença própria, e o exame é feito na
 
 ## Manutenção do computador
 
-- **Limpeza:** memória, com um gráfico ao vivo de quem a ocupa, arquivos temporários e limpeza profunda do Windows.
-- **Discos:** o que ocupa o espaço, mapa de fragmentação, otimização conforme o tipo, TRIM e verificação de erros.
+- **Limpeza:** memória, com um gráfico ao vivo de quem a ocupa, arquivos temporários e limpeza profunda do Windows. No fim, um resumo mostra o que foi recuperado.
+- **Discos:** o que ocupa o espaço, com limpeza por categorias, mapa de fragmentação, otimização conforme o tipo, TRIM e verificação de erros.
 - **Atualizações:** programas, pelo winget, e drivers, pelo Windows Update.
 - **Windows:** ponto de restauração, reparo dos arquivos do sistema e do registro, com backup automático e restauração.
 
 Nada é executado sem um clique seu. Na limpeza de temporários, pastas que contêm documentos, projetos ou mídia ficam separadas e **desmarcadas**.
+
+### Limpar o disco por categorias
+
+Em **O que ocupa o disco**, o botão **Limpar** aparece depois da análise. Só são listadas as categorias que têm algo a limpar, e cada uma abre para escolher item por item.
+
+| Categoria | Vem marcada | Observação |
+|---|---|---|
+| Instalações anteriores do Windows | Sim | Quem remove é a Limpeza de Disco do Windows. Se houver arquivos pessoais na instalação antiga, ela vem desmarcada. |
+| Caches e temporários | Sim | Senhas, histórico e favoritos ficam. |
+| Memória virtual e hibernação | Depende | Desliga a hibernação e a Inicialização Rápida (desmarcada em computador com bateria), e encolhe a memória virtual ao reiniciar (marcada só se o pico de uso couber na RAM mais 4 GB, com 20% de folga). As duas mudanças podem ser desfeitas ali mesmo. |
+| Lixeira | Sim | |
+| Área de Trabalho, Documentos e Downloads | **Não** | Atalhos da Área de Trabalho ficam. |
+| Screenshots e vídeos | Sim | Capturas de tela e vídeos da pasta Vídeos. Pastas com um projeto de edição ou de código vêm desmarcadas. |
+| Ferramentas de desenvolvimento | Sim | Caches do Claude Code, Codex, OpenCode, Antigravity, Visual Studio, VS Code, npm, pip e outros, e cópias de repositórios criadas por essas ferramentas. |
+| Conversas antigas do Claude Code | **Não** | Só as paradas há mais de 7 dias em que tudo o que foi alterado já está em commits. |
+
+- Os arquivos são apagados **sem passar pela Lixeira**. Se houver arquivos pessoais entre os marcados, é preciso digitar `APAGAR`.
+- Uma cópia de repositório só entra se estiver parada há mais de 7 dias, sem alterações, sem commits que só existam nela e sem arquivos ignorados que não possam ser refeitos, como um `.env`. Tudo é conferido de novo na hora de apagar. Projetos seus que atendem a isso e já foram enviados ao servidor aparecem **desmarcados**.
+- Uma conversa do Claude Code só entra se cada arquivo que ela alterou estiver em um repositório sem alterações pendentes, com um commit posterior à última edição. Apagada, ela não pode ser retomada. As que aparecem no aplicativo do Claude só saem com ele fechado.
+- Memórias, configurações, arquivos não salvos e as conversas das outras ferramentas (Codex, OpenCode, Antigravity) nunca entram.
 
 ### Como o reparo do registro protege o computador
 
@@ -241,6 +261,7 @@ O NetGrid é feito em C# com WPF sobre o .NET Framework 4.8, que já faz parte d
 
 # Testes: conclusões e limpeza; depois, análise de capturas com contagem conhecida
 .\tests\logic.ps1
+.\tests\limpeza.ps1  # limpeza por categorias e repositórios Git, em pasta descartável
 .\tests\system.ps1   # registro (numa chave de teste) e regras da inspeção
 .\tests\ferramentas.ps1   # desempenho, estabilidade, proteção e aparelhos na rede; -Medir testa o desfazer (administrador)
 .\tests\dns.ps1      # escolha do DNS; com -Trocar, troca o deste computador e devolve (administrador)

@@ -3,6 +3,8 @@
 param([string]$Exe = "$PSScriptRoot\..\dist\NetGrid\NetGrid.exe", [string]$Work = "$env:TEMP\ng-discos", [string]$Fs, [string]$Letter)
 $ErrorActionPreference = 'Stop'; $script:bad = 0; $Exe = (Resolve-Path $Exe).Path
 if (!$Fs) {
+  # Sem isto, cada diskpart abriria um pedido de administrador, e recusar o último deixaria os discos virtuais montados.
+  if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Abra o PowerShell como administrador para rodar este teste. Nada foi criado.' }
   if (Test-Path $Work) { throw "Já existe $Work. Apague a pasta antes." }; New-Item -ItemType Directory $Work | Out-Null; $used = (Get-PSDrive -PSProvider FileSystem).Name; $free = [char[]](82..90) | Where-Object { "$_" -notin $used } | Select-Object -First 3; $plan = @(@('NTFS', 200), @('FAT32', 700), @('EXFAT', 200)); $jobs = @()
   try {
     for ($i = 0; $i -lt 3; $i++) { $f = "$Work\$($plan[$i][0]).vhd"; $u = if ($plan[$i][0] -eq 'FAT32') { ' unit=4096' } else { '' }; "create vdisk file=`"$f`" maximum=$($plan[$i][1]) type=expandable`nselect vdisk file=`"$f`"`nattach vdisk`ncreate partition primary`nformat fs=$($plan[$i][0]) label=NGTESTE$u quick`nassign letter=$($free[$i])" | Out-File "$Work\dp.txt" -Encoding ascii; $o = diskpart /s "$Work\dp.txt"; if ($LASTEXITCODE) { throw ($o -join "`n") } }

@@ -10,7 +10,7 @@ using System.Threading;
 
 namespace NetGrid
 {
-    public class Item { public string Key, Name, Detail; public bool Checked, Locked; public object Tag; public long Bytes; public Sev Sev; } // Locked = só informa
+    public class Item { public string Key, Name, Detail; public bool Checked, Locked; public object Tag; public long Bytes; public Sev Sev; public List<Item> Items; public bool Manual, Personal; } // Locked = só informa; Items = o que há dentro da categoria; Manual = só entra se for marcado um a um; Personal = arquivo do usuário
 
     public class Tool
     {
@@ -19,7 +19,7 @@ namespace NetGrid
         public Func<Action<string>, CancellationToken, List<Item>> List; // null = sem seleção
         public Action<List<Item>, Action<string>, CancellationToken> Run;
         public Func<string> Status; public Func<string, bool> Already; public string AlreadyText;
-        public Func<Func<string, Action, System.Windows.Controls.Button>, System.Windows.FrameworkElement> View; public Func<List<Item>, DonutData> Chart;
+        public Func<Func<string, Action, System.Windows.Controls.Button>, System.Windows.FrameworkElement> View; public Func<List<Item>, DonutData> Chart; public Func<List<Item>, string> Ask, AskWord; public string Back; public bool Hidden; // Ask e AskWord = confirmação conforme o que foi marcado; Hidden = fora do menu, aberta por outra ferramenta (Back)
     }
 
     public static class Maintenance
@@ -29,6 +29,8 @@ namespace NetGrid
         public static void Progress(double pct) { var f = OnProgress; if (f != null) f(pct); }
         public static void Show(List<Slice> s, string big, string small) { var f = OnShow; if (f != null) f(new DonutData(s, big, small)); }
         public static void Found(int warn, int crit, string text) { var f = OnFound; if (f != null) f(warn, crit, text); }
+
+        public static Action<Summary> OnDone; internal static void Done(Summary s) { var f = OnDone; if (f != null) f(s); }
 
         // ---------- memória ----------
         [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
@@ -47,6 +49,7 @@ namespace NetGrid
             IntPtr t; long id; if (OpenProcessToken(Process.GetCurrentProcess().Handle, 0x28, out t)) { if (LookupPrivilegeValue(null, "SeProfileSingleProcessPrivilege", out id)) { var tp = new TokPriv { Count = 1, Luid = id, Attr = 2 }; AdjustTokenPrivileges(t, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero); } CloseHandle(t); }
             int cmd = 4; int st = NtSetSystemInformation(80, ref cmd, 4); Thread.Sleep(600); double b = FreeMb();
             log(n + " programas devolveram memória ociosa." + (st == 0 ? " Cache em espera limpo." : "")); log(string.Format("Memória livre: {0:0} MB antes, {1:0} MB agora.", a, b));
+            var m = new SystemInfo.MemStatus(); SystemInfo.GlobalMemoryStatusEx(m); Done(new Summary { Title = "Memória liberada", Label = "devolvidos à memória", Gain = Math.Max(0, b - a) * 1048576, Total = m.TotalPhys, FreeBefore = a * 1048576, FreeAfter = b * 1048576, Lines = { Tuple.Create("Programas que devolveram memória", n.ToString()) }, Note = b > a ? "O alívio é temporário: os programas voltam a ocupar memória conforme o uso." : "Os programas estão usando toda a memória que ocupam." });
         }
 
         // ---------- limpeza ----------
@@ -54,7 +57,7 @@ namespace NetGrid
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBin(string root, ref RbInfo i);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr h, string root, int flags);
 
-        class Target { public List<string> Dirs = new List<string>(); public string Pattern = "*"; public int MinHours; public bool Recycle, Wu; public bool? Work; }
+        internal class Target { public List<string> Dirs = new List<string>(); public string Pattern = "*"; public int MinHours; public bool Recycle, Wu; public bool? Work; }
         static bool Link(string d) { try { return (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0; } catch { return true; } }
 
         /// <summary>Percorre arquivos sem nunca atravessar junções ou links, para não sair da pasta-alvo.</summary>
@@ -88,7 +91,7 @@ namespace NetGrid
                 }
             }
         }
-        static bool Old(FileInfo f, int h) { if (h == 0) return true; try { var lim = DateTime.UtcNow.AddHours(-h); return f.LastWriteTimeUtc < lim && f.CreationTimeUtc < lim; } catch { return false; } }
+        internal static bool Old(FileInfo f, int h) { if (h == 0) return true; try { var lim = DateTime.UtcNow.AddHours(-h); return f.LastWriteTimeUtc < lim && f.CreationTimeUtc < lim; } catch { return false; } }
 
         static List<string> Profiles()
         {
@@ -96,7 +99,7 @@ namespace NetGrid
             try { return Directory.GetDirectories(Path.GetDirectoryName(me)).Where(d => !Link(d) && Directory.Exists(Path.Combine(d, @"AppData\Local"))).ToList(); } catch { return new List<string> { me }; }
         }
 
-        static List<Item> CleanupList(Action<string> log, CancellationToken ct)
+        internal static List<Item> CleanupList(Action<string> log, CancellationToken ct)
         {
             string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows), pd = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); var loc = Profiles().Select(p => Path.Combine(p, @"AppData\Local")).ToList(); bool adm = Util.IsAdmin;
             Func<string, List<string>> each = sub => loc.Select(l => Path.Combine(l, sub)).Where(Directory.Exists).ToList();
@@ -108,7 +111,7 @@ namespace NetGrid
             if (adm) add("Arquivos temporários do Windows", "Sobras com mais de 24 horas", new Target { Dirs = { Path.Combine(win, "Temp") }, MinHours = 24 }, true);
             if (adm) add("Downloads antigos do Windows Update", "O Windows baixa de novo o que precisar", new Target { Dirs = { Path.Combine(win, @"SoftwareDistribution\Download") }, Wu = true }, true);
             add("Relatórios de erros", "Registros de falhas já ocorridas", new Target { Dirs = each(@"Microsoft\Windows\WER").Concat(each("CrashDumps")).Concat(adm ? new[] { Path.Combine(pd, @"Microsoft\Windows\WER\ReportArchive"), Path.Combine(pd, @"Microsoft\Windows\WER\ReportQueue"), Path.Combine(win, "Minidump") } : new string[0]).ToList() }, true);
-            add("Cache do Chrome, Edge e Brave", "Não apaga senhas, histórico nem favoritos", new Target { Dirs = prof(@"Google\Chrome\User Data", caches).Concat(prof(@"Microsoft\Edge\User Data", caches)).Concat(prof(@"BraveSoftware\Brave-Browser\User Data", caches)).ToList() }, false);
+            add("Cache do Chrome, Edge, Brave, Vivaldi e Opera", "Não apaga senhas, histórico nem favoritos", new Target { Dirs = prof(@"Google\Chrome\User Data", caches).Concat(prof(@"Microsoft\Edge\User Data", caches)).Concat(prof(@"BraveSoftware\Brave-Browser\User Data", caches)).Concat(prof(@"Vivaldi\User Data", caches)).Concat(prof(@"Opera Software", caches)).ToList() }, false);
             add("Cache do Firefox", "Não apaga senhas, histórico nem favoritos", new Target { Dirs = prof(@"Mozilla\Firefox\Profiles", new[] { "cache2" }) }, false);
             add("Cache de sombreadores (DirectX)", "Jogos recriam na próxima abertura", new Target { Dirs = each("D3DSCache") }, false);
             add("Miniaturas de imagens", "O Windows recria ao abrir as pastas", new Target { Dirs = each(@"Microsoft\Windows\Explorer"), Pattern = "thumbcache_*.db" }, false);
@@ -123,22 +126,20 @@ namespace NetGrid
             return l2;
         }
 
+        /// <summary>Limpa um alvo e devolve os bytes apagados. O que está em uso é mantido.</summary>
+        internal static long CleanTarget(Target t, Action<string> log, CancellationToken ct, Action<long> step)
+        {
+            long b = 0; int busy = 0;
+            if (t.Recycle) { var q = new RbInfo { Size = Marshal.SizeOf(typeof(RbInfo)) }; SHQueryRecycleBin(null, ref q); if (SHEmptyRecycleBin(IntPtr.Zero, null, 7) == 0) { b = q.Bytes; step(b); } return b; }
+            if (t.Wu) Util.Run(Util.Sys("net.exe"), "stop wuauserv /y", 40000);
+            try { foreach (var f in TargetFiles(t, ct).ToList()) { ct.ThrowIfCancellationRequested(); if (!Old(f, t.MinHours)) continue; try { long n = f.Length; if (f.IsReadOnly) f.IsReadOnly = false; f.Delete(); b += n; step(n); } catch { busy++; } } }
+            finally { if (t.Wu) Util.Run(Util.Sys("net.exe"), "start wuauserv", 40000); }
+            if (busy > 0) log("  " + busy + " arquivos em uso foram mantidos"); return b;
+        }
+
         static void Cleanup(List<Item> sel, Action<string> log, CancellationToken ct)
         {
-            long total = 0, all = Math.Max(1, sel.Sum(x => x.Bytes)), done = 0;
-            foreach (var i in sel)
-            {
-                var t = (Target)i.Tag; long b = 0; int busy = 0;
-                if (t.Recycle) { var q = new RbInfo { Size = Marshal.SizeOf(typeof(RbInfo)) }; SHQueryRecycleBin(null, ref q); if (SHEmptyRecycleBin(IntPtr.Zero, null, 7) == 0) b = q.Bytes; }
-                else
-                {
-                    if (t.Wu) Util.Run(Util.Sys("net.exe"), "stop wuauserv /y", 40000);
-                    try { foreach (var f in TargetFiles(t, ct).ToList()) { ct.ThrowIfCancellationRequested(); if (!Old(f, t.MinHours)) continue; try { long n = f.Length; if (f.IsReadOnly) f.IsReadOnly = false; f.Delete(); b += n; if (total + b - done > all / 100) { done = total + b; Progress(Math.Min(99, 100.0 * done / all)); } } catch { busy++; } } }
-                    finally { if (t.Wu) Util.Run(Util.Sys("net.exe"), "start wuauserv", 40000); }
-                }
-                total += b; log(i.Name + ": " + Util.Bytes(b) + " liberados" + (busy > 0 ? " (" + busy + " arquivos em uso foram mantidos)" : ""));
-            }
-            log("Total liberado: " + Util.Bytes(total));
+            Cleaner.Run(new List<Item> { new Item { Name = "Limpeza", Items = sel.Select(i => { var t = (Target)i.Tag; return new Item { Name = i.Name, Bytes = i.Bytes, Checked = true, Tag = (Cleaner.Act)((l, c, s) => CleanTarget(t, l, c, s)) }; }).ToList() } }, log, ct);
         }
 
         // ---------- comandos ----------
@@ -215,6 +216,7 @@ namespace NetGrid
             return !m.Success ? "Situação: não foi possível consultar" : m.Groups[1].Value == "0" ? "Situação: TRIM já está ativado" : "Situação: TRIM está desativado";
         }
 
+        public const string CleanName = "Limpar o disco";
         public static List<Tool> Tools()
         {
             return new List<Tool> {
@@ -230,7 +232,8 @@ namespace NetGrid
                 new Tool { Group = "Limpeza", Name = "Liberar memória", What = "Pede aos programas que devolvam a memória ociosa e limpa o cache em espera. O alívio é temporário: se a memória enche sempre, o caminho é fechar programas ou ampliar a RAM.", Button = "Liberar memória", Admin = true, View = b => new LiveDonut(ViewData.Memory, 2), Run = (s, l, c) => FreeMemory(l) },
                 new Tool { Group = "Limpeza", Name = "Limpeza de disco", What = "Apaga arquivos descartáveis. Documentos, fotos e a pasta Downloads não são tocados.", Button = "Limpar selecionados", Confirm = "Os arquivos selecionados serão apagados definitivamente, sem passar pela Lixeira.", View = b => new LiveDonut(ViewData.Drives), Chart = ViewData.Bytes, List = CleanupList, Run = Cleanup },
                 new Tool { Group = "Limpeza", Name = "Limpeza profunda do Windows", What = "Remove versões antigas de componentes guardadas depois das atualizações. Pode levar de 5 a 30 minutos.", Button = "Iniciar limpeza profunda", Confirm = "Versões substituídas dos componentes serão removidas. Não desligue o computador durante o processo.", Admin = true, View = b => new Ring("Pronto"), Run = (s, l, c) => Cmd(S("dism.exe"), "/Online /Cleanup-Image /StartComponentCleanup", l, c) },
-                new Tool { Group = "Discos", Name = "O que ocupa o disco", What = "Soma os arquivos por tipo de uso e lista os maiores. Só lê: nada é apagado.", Button = "Analisar", Auto = true, View = b => new LiveDonut(ViewData.Drives), List = (l, c) => { var v = Volumes(); foreach (var i in v) { i.Checked = i.Key == Environment.SystemDirectory.Substring(0, 1); i.Detail = ((DiskInfo)i.Tag).FreeGb.ToString("0") + " GB livres de " + ((DiskInfo)i.Tag).TotalGb.ToString("0") + " GB"; } return v; }, Run = DiskUse.Run },
+                new Tool { Group = "Discos", Name = "O que ocupa o disco", What = "Soma os arquivos por tipo de uso e lista os maiores. A análise só lê. Depois dela, o botão Limpar mostra o que pode ser apagado, e você escolhe.", Button = "Analisar", Auto = true, View = b => new LiveDonut(ViewData.Drives), List = (l, c) => { var v = Volumes(); foreach (var i in v) { i.Checked = i.Key == Environment.SystemDirectory.Substring(0, 1); i.Detail = ((DiskInfo)i.Tag).FreeGb.ToString("0") + " GB livres de " + ((DiskInfo)i.Tag).TotalGb.ToString("0") + " GB"; } return v; }, Run = DiskUse.Run },
+                new Tool { Group = "Discos", Name = CleanName, Hidden = true, Back = "O que ocupa o disco", What = "Marque o que pode sair. Abra uma categoria para ver e escolher item por item. Nada é apagado antes da confirmação.", Button = "Limpar selecionados", Find = "Procurar o que limpar", View = b => new LiveDonut(ViewData.Drives), Chart = Cleaner.Chart, Ask = Cleaner.Ask, AskWord = Cleaner.Word, List = Cleaner.List, Run = Cleaner.Run },
                 new Tool { Group = "Discos", Name = "Otimizar ou desfragmentar", What = "Usa o otimizador do Windows, que escolhe o método certo: desfragmenta HD e envia TRIM ao SSD. SSD nunca é desfragmentado à força.", Button = "Otimizar selecionados", Confirm = "Em um HD grande isso pode levar horas. O computador pode ser usado, mas ficará mais lento.", Admin = true, Auto = true, View = b => new DiskMapPanel(b), List = (l, c) => Volumes(), Run = (s, l, c) => { foreach (var i in s) Cmd(S("defrag.exe"), i.Key + ": /O /U", l, c); } },
                 new Tool { Group = "Discos", Name = "Ativar TRIM", What = "O TRIM avisa o SSD quais blocos estão livres e mantém a velocidade de gravação.", Button = "Ativar TRIM", Admin = true, Status = TrimStatus, View = b => new TrimView(), Already = x => x.Contains("já está ativado"), AlreadyText = "TRIM já está ativado", Run = (s, l, c) => { Cmd(S("fsutil.exe"), "behavior set DisableDeleteNotify 0", l, c); l(TrimStatus()); } },
                 new Tool { Group = "Discos", Name = "Verificar erros no disco", What = "Examina o disco do Windows com o sistema em uso. Problemas simples são corrigidos na hora.", Button = "Verificar disco", Admin = true, View = b => new Ring("Pronto"), Run = (s, l, c) => Cmd(S("chkdsk.exe"), Environment.SystemDirectory.Substring(0, 2) + " /scan", l, c, Encoding.Default) },

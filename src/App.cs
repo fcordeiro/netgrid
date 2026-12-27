@@ -22,7 +22,7 @@ namespace NetGrid
 {
     public static class App
     {
-        public const string Version = "1.3.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
+        public const string Version = "1.4.0", Site = "https://fernandojcordeiro.com.br/software/netgrid", RepoUrl = "https://github.com/" + Updater.Repo;
         static JavaScriptSerializer Js { get { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; } }
         public static void SaveJson(object o, string path) { File.WriteAllText(path, Js.Serialize(o)); }
         public static Report LoadReport(string path) { return Js.Deserialize<Report>(File.ReadAllText(path)); }
@@ -36,6 +36,7 @@ namespace NetGrid
             --shots pasta [relatorio.json]       salva imagens das telas
             --pdf relatorio.json saida.pdf [completo]   gera o PDF de um relatório salvo
             --tools pasta ["Nome;!Nome"]         fotografa as ferramentas de manutenção; só executa as marcadas com !
+            --festa pasta                        fotografa o resumo da limpeza, com números fictícios
             --auto pasta                         roda o diagnóstico na interface e salva tudo   */
         [STAThread]
         public static int Main(string[] a)

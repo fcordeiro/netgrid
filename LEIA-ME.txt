@@ -52,6 +52,11 @@ BOM SABER
 - Perdeu arquivos? Pare de usar o disco e recupere para OUTRO disco.
 - "Apagar sem volta" não pode ser desfeito. Em SSD e pendrive a chance de
   recuperação cai muito, mas nenhum programa garante 100%.
+- "O que ocupa o disco", em Manutenção, ganha o botão "Limpar" depois da
+  análise. Confira as categorias: "Screenshots e vídeos" vem marcada, e o que
+  for apagado ali não passa pela Lixeira.
+- As conversas antigas do Claude Code vêm desmarcadas. Só aparecem as que já
+  têm todo o trabalho em commits. Feche o Claude antes de apagá-las.
 - O reparo do registro sempre grava um backup antes. Para desfazer, use
   "Restaurar backup do registro", em Manutenção.
 - A música da tela Sobre é original e pode ser desligada ali mesmo.
